@@ -1,0 +1,28 @@
+# Local run state: run log, grades, indexes, report.html. results/ is how runs are shared.
+out/
+scratch/
+
+# Task data: this repository holds the template only (code, configs, docs); tests use their own synthetic data
+# in tests/. Everything one task produces stays local:
+# the sample documents and the text extracted from them,
+corpus/raw/
+corpus/pages.jsonl
+# the task's records (filled-in PROCESS, RESUME, review log): kept in task/, the template files stay blank,
+task/
+# and what labkit writes for a task: golden sets, results, step approvals, experiment cards.
+golden/*.jsonl
+results/*/
+report/state.yaml
+experiments/*
+!experiments/_TEMPLATE.md
+
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/

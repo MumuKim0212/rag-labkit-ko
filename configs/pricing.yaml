@@ -1,0 +1,16 @@
+# Single source of model prices for cost calculation (labkit.cost). USD per 1M tokens.
+# Output prices include thinking tokens. Note where and when you checked the prices.
+# When a price changes, do not edit old entries in place: add a new entry (or a dated note),
+# so earlier runs keep the cost they had when they ran. labkit reads only `input` and `output`.
+
+currency: USD
+unit: per_1m_tokens
+checked: 2026-12-01             # source: https://aistudio.google.com/docs/pricing (Standard, paid tier)
+
+models:
+  example-answer-model: {input: 0.00, output: 0.00}
+  example-judge-model:  {input: 0.00, output: 0.00}
+  example-embedding:    {input: 0.00}
+  # Gemini 3.5 Flash-Lite, stable; output includes thinking tokens; no price change announced on 2026-12-01.
+  # Golden-set drafting only (spike.drafting); thinking pinned to minimal in spike/providers.py.
+  gemini-3.5-flash-lite: {input: 0.30, output: 2.50}

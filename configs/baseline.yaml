@@ -1,0 +1,38 @@
+# Baseline. Every experiment starts from this file. The values below are the spike's (a tiny synthetic corpus,
+# SPIKE.md) and are placeholders: choose them for the task's documents in step 2. max_chars 80 suits pages of a
+# few short sentences only; long clauses get cut. kiwi tokens keep particles and endings, which can match the
+# question's form instead of its content.
+# A variant is a separate file that names this one with `base:` and lists ONLY the keys it changes;
+# see configs/README.md. Do not edit values here after the baseline run: that changes every comparison.
+
+name: 000_baseline
+card: null
+description: kiwi BM25 over page-bounded chunks of up to 80 characters, k=3 (retrieval only; no answer step yet)
+
+system: kiwi-bm25               # src/spike/system.py
+
+corpus:
+  pages: corpus/pages.jsonl     # python -m spike.pdfparse corpus/raw corpus/pages.jsonl
+
+chunking:
+  max_chars: 80                 # sentences packed up to this length, never across a page
+
+retrieval:
+  tokenizer: ko_kiwi            # src/spike/tokenizers.py: ko_kiwi | space
+  k: 3
+  pool: 10                      # candidates kept in steps["pool"] before the cut to k
+
+answer:
+  model: example-answer-model   # not used yet: the spike runs --retrieval-only
+  prompt: prompts/answer_v1.md
+  temperature: 0
+
+judge:
+  name: my-judge
+  model: example-judge-model
+  prompt: prompts/judge_v1.md
+
+run:
+  concurrency: 4
+  timeout_s: 120
+  max_retries: 2

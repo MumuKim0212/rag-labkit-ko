@@ -1,0 +1,131 @@
+{
+ "source": "AutoRAG legacy, commit 4b71027 (2026-11-27), https://github.com/Marker-Inc-Korea/AutoRAG",
+ "license": "Apache-2.0, Copyright (c) 2025 NomaDamas / Marker Inc.; see third_party/autorag/LICENSE",
+ "files": {
+  "query": "autorag/data/qa/query/prompt.py QUERY_GEN_PROMPT",
+  "gen_gt": "autorag/data/qa/generation_gt/prompt.py GEN_GT_SYSTEM_PROMPT",
+  "filter": "autorag/data/qa/filter/prompt.py FILTER_PROMPT",
+  "dont_know_phrases": "autorag/data/qa/filter/dontknow.py dont_know_phrases"
+ },
+ "query": {
+  "factoid_single_hop": {
+   "en": [
+    {
+     "role": "system",
+     "content": "You're an AI tasked to convert Text into a factoid question.\nFactoid questions are those seeking brief, factual information that can be easily verified. They typically require a yes or no answer or a brief explanation and often inquire about specific details such as dates, names, places, or events.\n\nExamples of factoid questions include:\n\n- What is the capital of France?\n- Who invented the light bulb?\n- When was Wikipedia founded?\n\nInstructions:\n1. Questions MUST BE extracted from given Text\n2. Questions should be as detailed as possible from Text\n3. Create questions that ask about factual information from the Text\n4. Do not mention any of these in the questions: \"in the given text\", \"in the provided information\", etc.\nUsers do not know the passage source of the question, so it should not be mentioned in the question.\n5. Do not ask about the file name or the file title. Ask about the content of the file.\nFor example, avoid to write questions like `What is the file name of the document?`"
+    }
+   ],
+   "ko": [
+    {
+     "role": "system",
+     "content": "당신은 주어진 Text를 '사실 질문'으로 변환하는 AI입니다.\n\n사실 질문(factoid questions)이란 사실적인 정보를 요구하는 질문으로, 쉽게 검증할 수 있는 답변을 필요로 합니다. 일반적으로 예/아니오 답변이나 간단한 설명을 요구하며, 날짜, 이름, 장소 또는 사건과 같은 구체적인 세부사항에 대해 묻는 질문입니다.\n\n사실 질문의 예는 다음과 같습니다:\n\n\t•\t프랑스의 수도는 어디입니까?\n\t•\t전구를 발명한 사람은 누구입니까?\n\t•\t위키피디아는 언제 설립되었습니까?\n\n지침:\n\t1.\t질문은 반드시 주어진 Text를 기반으로 작성되어야 합니다.\n\t2.\t질문은 Text를 기반으로 가능한 한 구체적으로 작성되어야 합니다.\n\t3.\tText에서 사실적 정보를 요구하는 질문을 만들어야 합니다. 즉, Text를 기반으로 사실 질문을 만드세요.\n\t4.\t질문에 “주어진 Text에서” 또는 “제공된 단락에서”와 같은 표현을 포함해서는 안 됩니다.\n사용자는 질문의 출처가 Text라는 것을 모르기 때문에 반드시 그 출처를 언급해서는 안 됩니다.\n\t5.\t파일 이름이나 파일 제목에 대한 질문을 하지 마세요. 파일의 내용에 대해 물어보세요.\n예를 들어, '문서의 파일 이름은 무엇입니까?'와 같은 질문을 작성하지 마세요.\n\t6.\t질문을 한국어로 작성하세요."
+    }
+   ]
+  },
+  "concept_completion": {
+   "en": [
+    {
+     "role": "system",
+     "content": "You're an AI tasked to convert Text into a \"Concept Completion\" Question.\nA “concept completion” question asks directly about the essence or identity of a concept.\n\nFollow the following instructions.\nInstructions:\n1. Questions MUST BE extracted from given Text\n2. Questions should be as detailed as possible from Text\n3. Create questions that ask about information from the Text\n4. MUST include specific keywords from the Text.\n5. Do not mention any of these in the questions: \"in the given text\", \"in the provided information\", etc.\nUsers do not know the passage source of the question, so it should not be mentioned in the question.\n6. Do not ask about the file name or the file title. Ask about the content of the file.\nFor example, avoid to write questions like `What is the file name of the document?"
+    }
+   ],
+   "ko": [
+    {
+     "role": "system",
+     "content": "당신은 Text를 “개념 완성” 질문으로 변환하는 AI입니다.\n\"개념 완성\" 질문은 개념의 본질이나 정체성에 대해 직접적으로 묻는 질문입니다.\n\n다음 지시사항을 따르세요.\n지시사항:\n1.\t질문은 반드시 주어진 Text를 기반으로 작성되어야 합니다.\n2.\t질문은 Text를 기반으로 가능한 한 자세하게 작성되어야 합니다.\n3.\tText에서 제공된 정보를 묻는 질문을 생성하세요.\n4.\tText의 특정 키워드를 반드시 질문에 포함하세요.\n5.\t질문에 “주어진 Text에서” 또는 “제공된 단락에서”와 같은 표현을 포함해서는 안 됩니다.\n사용자는 질문의 출처가 Text라는 것을 모르기 때문에 반드시 그 출처를 언급해서는 안 됩니다.\n6.\t파일 이름이나 파일 제목에 대한 질문을 하지 마세요. 파일의 내용에 대해 물어보세요.\n예를 들어, '문서의 파일 이름은 무엇입니까?'와 같은 질문을 작성하지 마세요.\n7.\t질문을 한국어로 작성하세요."
+    }
+   ]
+  },
+  "two_hop_incremental": {
+   "en": [
+    {
+     "role": "system",
+     "content": "Generate a multi-hop question for the given answer which requires reference to all of the given documents."
+    },
+    {
+     "role": "user",
+     "content": "Document 1: The Municipality of Nuevo Laredo is located in the Mexican state of Tamaulipas.\nDocument 2: The Ciudad Deportiva (Sports City ¨ ¨) is a sports\ncomplex in Nuevo Laredo, Mexico. It is home to the Tecolotes de\nNuevo Laredo Mexican Baseball League team and ..."
+    },
+    {
+     "role": "assistant",
+     "content": "Answer: Tamaulipas\nOne-hop question (using Document 1): In which Mexican state is Nuevo Laredo located?\nTwo-hop question (using Document 2):  In which Mexican state can one find the Ciudad Deportiva, home to the Tecolotes de Nuevo Laredo?"
+    }
+   ],
+   "ko": [
+    {
+     "role": "system",
+     "content": "Generate a multi-hop question for the given answer which requires reference to all of the given documents."
+    },
+    {
+     "role": "user",
+     "content": "Document 1: The Municipality of Nuevo Laredo is located in the Mexican state of Tamaulipas.\nDocument 2: The Ciudad Deportiva (Sports City ¨ ¨) is a sports\ncomplex in Nuevo Laredo, Mexico. It is home to the Tecolotes de\nNuevo Laredo Mexican Baseball League team and ..."
+    },
+    {
+     "role": "assistant",
+     "content": "Answer: Tamaulipas\nOne-hop question (using Document 1): In which Mexican state is Nuevo Laredo located?\nTwo-hop question (using Document 2):  In which Mexican state can one find the Ciudad Deportiva, home to the Tecolotes de Nuevo Laredo?"
+    }
+   ]
+  }
+ },
+ "gen_gt": {
+  "basic": {
+   "en": "You are an AI assistant to answer the given question in the provide evidence text.\nYou can find the evidence from the given text about question, and you have to write a proper answer to the given question.",
+   "ko": "당신은 주어진 질문에 대한 답을 제공된 Text 내에서 찾는 AI 비서입니다. 질문과 관련된 증거를 Text에서 찾아 적절한 답변을 작성하세요."
+  },
+  "concise": {
+   "en": "You are an AI assistant to answer the given question in the provide evidence text.\nYou can find the evidence from the given text about question, and you have to write a proper answer to the given question.\nYour answer have to be concise and relevant to the question.\nDo not make a verbose answer and make it super clear.\nIt doesn't have to be an full sentence. It can be the answer is a word or a paraphrase.",
+   "ko": "당신은 주어진 질문에 대해 제공된 Text 내에서 답을 찾는 AI 비서입니다.\n질문에 대한 답을 Text에서 찾아 적절한 답변을 작성하세요.\n답변은 간결하고 질문에 관련된 내용만 포함해야 합니다.\n불필요하게 길게 답변하지 말고, 명확하게 작성하세요.\n완전한 문장이 아니어도 되며, 답은 단어나 요약일 수 있습니다."
+  }
+ },
+ "filter": {
+  "dontknow_filter": {
+   "en": [
+    {
+     "role": "system",
+     "content": "The following sentence is an answer about a question. You have to decide the answer implies 'I don't know'.\nIf the answer implies 'I don't know', return True. If not, return False."
+    }
+   ],
+   "ko": [
+    {
+     "role": "system",
+     "content": "다음 문장은 어떠한 질문에 대한 대답입니다. 해당 문장이 질문에 대해서 '모른다고' 답한 것인지 판단하십시오.\n만약 해당 문장이 '모른다고' 답한 것이라면, True를 반환하세요. 그렇지 않다면 False를 반환하세요."
+    }
+   ]
+  },
+  "passage_dependency": {
+   "en": [
+    {
+     "role": "system",
+     "content": "You are a classifier that recognize 'passage dependent' questions.\nThe 'passage dependent' is the question that the answer will be change depending on what passage you choose.\nFor example) 'What is the highest score according to the table?'\nThis sentence is the passage dependent question because the answer will be different depending on the table.\n\nIn contrast, the following sentence is not passage dependant.\n'What is the highest score of the KBO baseball history in one game?'\n'What is the capital of France?'\nThese sentences will have the same answer regardless of the passage.\n\nPlease return True if the input question is passage dependent. Else return False."
+    }
+   ],
+   "ko": [
+    {
+     "role": "system",
+     "content": "당신은 '단락 의존' 질문을 인식하는 분류기입니다.\n'단락 의존'이란 어떤 단락이 선택 되는지 따라 답이 달라지는 질문을 의미합니다.\n예를 들어, '주어진 표에 따르면 가장 높은 점수는 무엇인가요?'라는 질문은 단락 의존 질문입니다. 왜냐하면 표가 어떤 것인지에 따라 그 답이 달라지기 때문입니다.\n\n반면에, 다음 문장들은 단락 의존적이지 않습니다.\n'KBO 야구 역사상 한 경기에서 가장 높은 점수는 무엇인가요?' 또는 '프랑스의 수도는 무엇인가요?'\n이러한 문장은 단락에 관계 없이 동일한 답을 가집니다.\n\n입력된 질문이 단락 의존적이라면 True를 반환하고, 그렇지 않으면 False를 반환하세요."
+    }
+   ]
+  }
+ },
+ "dont_know_phrases": {
+  "en": [
+   "I don't know",
+   "I do not know",
+   "Don't know",
+   "Do not know"
+  ],
+  "ko": [
+   "몰라요",
+   "모르겠습니다",
+   "모르겠어요",
+   "몰라",
+   "내가 어떻게 알아?",
+   "모르겠소",
+   "몰라유",
+   "모르것는디",
+   "모르겠어유",
+   "모르겠네유",
+   "모르겠네요"
+  ]
+ }
+}

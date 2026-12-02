@@ -3,10 +3,11 @@ model for the golden set.
 
     python -m spike.drafting --name draft_001 --n 20 --seed 1 --provider fake --model fake-model
         [--pages corpus/pages.jsonl] [--kind factoid_single_hop] [--style basic] [--lang ko]
-        [--pricing configs/pricing.yaml]
+        [--pricing configs/pricing.yaml] [--passage-filter]
 
 Writes out/drafts/<name>/ (local, not committed; never overwritten):
-- keep.jsonl, dontknow.jsonl, passage_dependent.jsonl, unclear.jsonl: the drafts by review bucket (spike.qafilter);
+- keep.jsonl, dontknow.jsonl, passage_dependent.jsonl, unclear.jsonl: the drafts by review bucket (spike.qafilter;
+  passage_dependent.jsonl stays empty unless --passage-filter is given);
 - calls.jsonl: every model call (labkit.cost.record_call records) for the LLM call ledger in report/PROCESS.md;
 - summary.json: the settings, the pages file's hash, the counts per bucket and the cost (labkit.cost.totals).
 
@@ -39,7 +40,7 @@ def page_units(pages: list[dict]) -> list[dict]:
 
 def run(name: str, n: int, seed: int, provider: str, model: str, pages_file: str = "corpus/pages.jsonl",
         kind: str = "factoid_single_hop", style: str = "basic", lang: str = "ko",
-        pricing: str | None = None, root: Path | None = None) -> Path:
+        pricing: str | None = None, root: Path | None = None, passage_filter: bool = False) -> Path:
     root = root or project_root()
     setup(root)
     out = root / "out" / "drafts" / name
@@ -59,7 +60,7 @@ def run(name: str, n: int, seed: int, provider: str, model: str, pages_file: str
     out.mkdir(parents=True)
     try:
         drafts = draft(units, n=n, seed=seed, complete=complete, steps=steps, kind=kind, style=style, lang=lang)
-        buckets = sort_drafts(drafts, complete, steps, lang=lang)
+        buckets = sort_drafts(drafts, complete, steps, lang=lang, passage_filter=passage_filter)
     except Exception as e:  # the calls made so far were paid for: keep them in the ledger, then stop
         status, error = "failed", f"{type(e).__name__}: {e}"
         raise
@@ -73,7 +74,7 @@ def run(name: str, n: int, seed: int, provider: str, model: str, pages_file: str
                 f.write(json.dumps(call, ensure_ascii=False) + "\n")
         summary = {"name": name, "status": status, "error": error, "n": n, "seed": seed, "provider": provider,
                    "model": model, "provider_settings": getattr(complete, "settings", {}), "kind": kind,
-                   "style": style, "lang": lang, "pages_file": pages_file,
+                   "style": style, "lang": lang, "passage_filter": passage_filter, "pages_file": pages_file,
                    "pages_sha256": hashlib.sha256(pages_path.read_bytes()).hexdigest(), "pages_used": len(units),
                    "buckets": {b: len(buckets[b]) for b in BUCKETS}, "calls": len(steps["calls"]),
                    "cost": totals(steps["calls"], prices) if priced else None}
@@ -93,9 +94,11 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--style", default="basic", choices=ANSWER_STYLES)
     parser.add_argument("--lang", default="ko", choices=LANGS)
     parser.add_argument("--pricing", default=None, help="default: configs/pricing.yaml")
+    parser.add_argument("--passage-filter", action="store_true",
+                        help="also run the passage-dependency filter (off by default; spike.qafilter says why)")
     args = parser.parse_args(argv)
     out = run(args.name, args.n, args.seed, args.provider, args.model, args.pages, args.kind, args.style, args.lang,
-              args.pricing)
+              args.pricing, passage_filter=args.passage_filter)
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     cost = "not priced (fake)" if summary["cost"] is None else f"{summary['cost']['usd']:.4f} USD"
     print(f"{out}: {summary['buckets']}, {summary['calls']} calls, {cost}")

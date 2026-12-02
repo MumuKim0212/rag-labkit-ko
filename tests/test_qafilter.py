@@ -32,7 +32,7 @@ class ScriptedModel:
 
 def test_every_call_sends_exactly_two_messages():
     model = ScriptedModel({})
-    qafilter.sort_drafts(drafts(3), model, steps={})
+    qafilter.sort_drafts(drafts(3), model, steps={}, passage_filter=True)
     assert [len(m) for m in model.sent] == [2] * 6
     assert [m[0]["role"] for m in model.sent] == ["system"] * 6
 
@@ -40,7 +40,7 @@ def test_every_call_sends_exactly_two_messages():
 def test_unanswerable_drafts_are_kept_in_their_own_bucket_not_dropped():
     # AutoRAG's dontknow filter returns False for these rows, and QA.batch_filter drops them.
     model = ScriptedModel({("dontknow", 1): "True", ("dependent", 2): "true"})
-    out = qafilter.sort_drafts(drafts(4), model, steps={})
+    out = qafilter.sort_drafts(drafts(4), model, steps={}, passage_filter=True)
     assert [d["qid"] for d in out["dontknow"]] == ["G1"]
     assert [d["qid"] for d in out["passage_dependent"]] == ["G2"]
     assert [d["qid"] for d in out["keep"]] == ["G0", "G3"]
@@ -70,9 +70,25 @@ def test_the_phrase_rule_marks_dontknow_without_a_model_saying_so():
 
 def test_every_filter_call_is_recorded():
     steps: dict = {}
-    qafilter.sort_drafts(drafts(2), ScriptedModel({}), steps=steps)
+    qafilter.sort_drafts(drafts(2), ScriptedModel({}), steps=steps, passage_filter=True)
     assert [c["node"] for c in steps["calls"]] == ["qafilter.dontknow", "qafilter.passage_dependency"] * 2
     assert all(c["model"] == "fake-filter" for c in steps["calls"])
+
+
+def test_the_passage_filter_is_off_by_default_and_makes_no_call():
+    # d001 (2026-12-02): it flagged 22 of 30 drafts on the provided documents, 17 of them questions to keep.
+    model, steps = ScriptedModel({("dependent", 1): "true"}), {}
+    out = qafilter.sort_drafts(drafts(2), model, steps=steps)
+    assert [c["node"] for c in steps["calls"]] == ["qafilter.dontknow"] * 2
+    assert all(m[0]["content"] == PROMPTS["filter"]["dontknow_filter"]["ko"][0]["content"] for m in model.sent)
+    assert [d["qid"] for d in out["keep"]] == ["G0", "G1"] and out["passage_dependent"] == [] == out["unclear"]
+    assert out["keep"][1]["filter"]["passage_dependent"] is None
+    assert out["keep"][1]["filter"]["replies"]["passage_dependent"] is None
+
+
+def test_an_unclear_passage_reply_goes_to_a_person_only_when_the_filter_is_on():
+    model = ScriptedModel({("dependent", 0): "maybe"})
+    assert [d["qid"] for d in qafilter.sort_drafts(drafts(1), model, steps={}, passage_filter=True)["unclear"]] == ["G0"]
 
 
 def test_the_shared_prompts_are_not_changed_by_calls():
@@ -84,7 +100,7 @@ def test_the_shared_prompts_are_not_changed_by_calls():
 def test_english_prompts_are_used_for_lang_en():
     model = ScriptedModel({})
     model_en = lambda m, t: (model.sent.append(m), Reply("False", "fake", 1, 1))[1]  # noqa: E731
-    qafilter.sort_drafts(drafts(1), model_en, steps={}, lang="en")
+    qafilter.sort_drafts(drafts(1), model_en, steps={}, lang="en", passage_filter=True)
     assert model.sent[0][0]["content"] == PROMPTS["filter"]["dontknow_filter"]["en"][0]["content"]
     assert model.sent[1][0]["content"] == PROMPTS["filter"]["passage_dependency"]["en"][0]["content"]
 

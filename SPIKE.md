@@ -146,7 +146,9 @@ packages recorded: rag-labkit, kiwipiepy, kiwipiepy-model, pymupdf, rank-bm25.
 
 ## Not done (needs a decision)
 
-- The passage-dependency filter (keep as a note, or turn off by default for this corpus).
+- ~~The passage-dependency filter (keep as a note, or turn off by default for this corpus).~~ Decided 2026-12-02
+  (owner): off by default, `--passage-filter` turns it on. On the 23 provided documents it flagged 22 of 30 drafts,
+  17 of them questions a reviewer keeps, and every standard-terms draft (spike.qafilter docstring).
 - The answer step and the judge (models to be chosen in WORKFLOW.md "Project facts"; the judge must differ from
   every answer model).
 - Chunk size and kiwi token filtering before the baseline (see the wrap-up).

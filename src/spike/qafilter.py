@@ -13,9 +13,15 @@ FILTER_PROMPT["passage_dependency"]; the phrase lists of the rule-based filter t
 - One call per question, a new two-message list each time ([system, user]); every call is recorded with
   labkit.cost.record_call (node `qafilter.dontknow` / `qafilter.passage_dependency`).
 
-Both filters run on every draft, and the verdicts are kept on the draft (`filter`). The bucket is the first that
-applies, in this order: unclear (a reply that is not true/false), dontknow (the model or the phrase rule says so),
-passage_dependent, keep. A `dontknow` draft is a candidate for the
+The don't-know filter runs on every draft. The passage-dependency filter is off by default and runs only with
+`passage_filter=True`: on the 23 provided documents (draft run d001, 2026-12-02) it flagged 22 of 30 drafts, 17 of
+them questions a reviewer keeps, and every draft from a standard-terms clause; the document-about questions it did
+catch are plain to the person who rewrites every draft anyway. When it is off, no call is made, its verdict and
+reply are None, and the `passage_dependent` bucket stays empty.
+
+The verdicts are kept on the draft (`filter`). The bucket is the first that applies, in this order: unclear (a reply
+that is not true/false), dontknow (the model or the phrase rule says so), passage_dependent, keep. A `dontknow`
+draft is a candidate for the
 unanswerable set, not one already: a person checks the page, then sets `answerable: false` and empties the targets.
 """
 
@@ -60,19 +66,22 @@ def dontknow_by_rule(answer: str, lang: str = "ko") -> bool:
 
 
 def sort_drafts(drafts: list[dict], complete: Complete, steps: dict, lang: str = "ko",
-                temperature: float = 0.0) -> dict[str, list[dict]]:
+                temperature: float = 0.0, passage_filter: bool = False) -> dict[str, list[dict]]:
     if lang not in LANGS:
         raise ValueError(f"unknown lang {lang!r}; choose from {list(LANGS)}")
     buckets: dict[str, list[dict]] = {b: [] for b in BUCKETS}
     for d in drafts:
         dontknow_reply = call(complete, dontknow_messages(d["target_answer"], lang), "qafilter.dontknow", steps,
                               temperature)
-        dependent_reply = call(complete, passage_dependency_messages(d["question"], lang),
-                               "qafilter.passage_dependency", steps, temperature)
-        verdicts = {"dontknow": parse_verdict(dontknow_reply), "passage_dependent": parse_verdict(dependent_reply),
+        dependent_reply = None
+        if passage_filter:
+            dependent_reply = call(complete, passage_dependency_messages(d["question"], lang),
+                                   "qafilter.passage_dependency", steps, temperature)
+        dependent = parse_verdict(dependent_reply) if passage_filter else None
+        verdicts = {"dontknow": parse_verdict(dontknow_reply), "passage_dependent": dependent,
                     "dontknow_by_rule": dontknow_by_rule(d["target_answer"], lang),
                     "replies": {"dontknow": dontknow_reply, "passage_dependent": dependent_reply}}
-        if verdicts["dontknow"] is None or verdicts["passage_dependent"] is None:
+        if verdicts["dontknow"] is None or (passage_filter and dependent is None):
             bucket = "unclear"
         elif verdicts["dontknow"] or verdicts["dontknow_by_rule"]:
             bucket = "dontknow"

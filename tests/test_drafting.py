@@ -24,11 +24,31 @@ def test_a_dry_run_writes_every_draft_into_one_bucket_and_every_call_into_the_le
     buckets = {b: read_jsonl(out / f"{b}.jsonl") for b in ("keep", "dontknow", "passage_dependent", "unclear")}
     assert sum(len(v) for v in buckets.values()) == 5
     calls = read_jsonl(out / "calls.jsonl")
-    assert len(calls) == 5 * 4  # question, answer and two filters per draft
+    assert len(calls) == 5 * 3  # question, answer and the don't-know filter per draft
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
-    assert summary["calls"] == 20 and summary["buckets"] == {b: len(v) for b, v in buckets.items()}
+    assert summary["calls"] == 15 and summary["buckets"] == {b: len(v) for b, v in buckets.items()}
     assert summary["cost"]["usd"] == pytest.approx(totals(calls, load_prices(project / pricing))["usd"])
     assert summary["cost"]["usd"] > 0
+    assert summary["passage_filter"] is False and buckets["passage_dependent"] == []
+
+
+def test_the_passage_filter_runs_only_when_asked_and_is_recorded(project):
+    pricing = write_pricing(project, {"fake-model": (1.0, 2.0)})
+    out = drafting.run("d1p", n=5, seed=3, provider="fake", model="fake-model", pricing=pricing, passage_filter=True)
+    calls = read_jsonl(out / "calls.jsonl")
+    assert len(calls) == 5 * 4 and sum(c["node"] == "qafilter.passage_dependency" for c in calls) == 5
+    assert json.loads((out / "summary.json").read_text(encoding="utf-8"))["passage_filter"] is True
+
+
+def test_the_command_line_flag_turns_the_passage_filter_on(project, monkeypatch):
+    write_pricing(project, {"fake-model": (1.0, 2.0)})
+    monkeypatch.chdir(project)
+    seen = {}
+    real = drafting.run
+    monkeypatch.setattr(drafting, "run", lambda *a, **k: (seen.update(k), real(*a, **k))[1])
+    drafting.main(["--name", "d1c", "--n", "1", "--seed", "0", "--provider", "fake", "--model", "fake-model",
+                   "--passage-filter"])
+    assert seen["passage_filter"] is True
 
 
 def test_drafts_come_from_whole_pages_and_skip_empty_ones(project):

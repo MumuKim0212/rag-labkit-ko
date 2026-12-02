@@ -28,7 +28,8 @@ answer:
   temperature: 0
 
 judge:
-  name: my-judge
+  name: rubric-v1             # src/spike/judge.py
+  provider: gemini              # a spike.providers name
   model: example-judge-model
   prompt: prompts/judge_v1.md
 

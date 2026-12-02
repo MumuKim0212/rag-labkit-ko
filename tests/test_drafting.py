@@ -126,3 +126,49 @@ def test_the_summary_records_the_adapter_settings(project, monkeypatch):
     out = drafting.run("d9", n=1, seed=0, provider="set", model="m")
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     assert summary["provider_settings"] == {"thinking_level": "minimal"} and summary["status"] == "complete"
+
+
+def test_per_file_draws_from_every_file_and_all_pages_of_a_short_one(project):
+    pricing = write_pricing(project, {"fake-model": (1.0, 2.0)})
+    out = drafting.run("pf2", n=None, per_file=2, seed=0, provider="fake", model="fake-model", pricing=pricing)
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    # 보안정책 2 pages, 복리후생 2, 취업규칙 3 non-empty of 4
+    assert summary["drafts_per_file"] == {"보안정책.pdf": 2, "복리후생.pdf": 2, "취업규칙.pdf": 2}
+    out = drafting.run("pf5", n=None, per_file=5, seed=0, provider="fake", model="fake-model", pricing=pricing)
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert summary["drafts_per_file"] == {"보안정책.pdf": 2, "복리후생.pdf": 2, "취업규칙.pdf": 3}
+    assert summary["per_file"] == 5 and summary["n"] == 7 and summary["calls"] == 7 * 3
+
+
+def test_per_file_is_repeatable_with_the_same_seed(project):
+    picks = []
+    for name in ("r1", "r2"):
+        out = drafting.run(name, n=None, per_file=1, seed=4, provider="fake", model="fake-model")
+        picks.append(sorted(d["source_chunk"] for b in ("keep", "dontknow", "passage_dependent", "unclear")
+                            for d in read_jsonl(out / f"{b}.jsonl")))
+    assert picks[0] == picks[1] and len(picks[0]) == 3
+
+
+def test_min_chars_leaves_out_short_pages(project):
+    out = drafting.run("mc", n=None, per_file=9, min_chars=140, seed=0, provider="fake", model="fake-model")
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    # pages of at least 140 characters: 보안정책 p1 (142), 취업규칙 p1 (165) and p3 (178)
+    assert summary["pages_used"] == 3 and summary["min_chars"] == 140
+    assert summary["drafts_per_file"] == {"보안정책.pdf": 1, "취업규칙.pdf": 2}
+
+
+@pytest.mark.parametrize("kwargs", [{"n": 2, "per_file": 1}, {"n": None}])
+def test_exactly_one_of_n_and_per_file(project, kwargs):
+    with pytest.raises(ValueError, match="exactly one"):
+        drafting.run("x", seed=0, provider="fake", model="fake-model", **kwargs)
+    assert not (project / "out" / "drafts" / "x").exists()
+
+
+def test_the_command_line_takes_per_file_and_min_chars(project):
+    drafting.main(["--name", "cl", "--per-file", "1", "--min-chars", "140", "--seed", "0", "--provider", "fake",
+                   "--model", "fake-model"])
+    summary = json.loads((project / "out" / "drafts" / "cl" / "summary.json").read_text(encoding="utf-8"))
+    assert (summary["per_file"], summary["min_chars"], summary["n"]) == (1, 140, 2)
+    with pytest.raises(SystemExit):
+        drafting.main(["--name", "cl2", "--n", "1", "--per-file", "1", "--seed", "0", "--provider", "fake",
+                       "--model", "fake-model"])

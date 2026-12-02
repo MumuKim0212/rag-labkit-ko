@@ -20,7 +20,7 @@ behaviors:
 # Your own code: folders added to sys.path, then modules imported so their
 # @register_system / @register_judge / @register_measure run (docs/steps/02-baseline.md).
 pythonpath: [src]
-modules: [spike.system]
+modules: [spike.system, spike.judge]
 
 measures: [retrieval, citation, status]   # per-question measures to compute (labkit.measures)
 

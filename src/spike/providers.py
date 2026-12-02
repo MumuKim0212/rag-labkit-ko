@@ -85,8 +85,19 @@ _QUESTION_SYSTEMS = {m["content"] for kind in PROMPTS["query"].values() for msgs
 _ANSWER_SYSTEMS = {text for style in PROMPTS["gen_gt"].values() for text in style.values()}
 
 
+_JSON_SYSTEMS: dict[str, dict] = {}
+
+
+def register_json_prompt(system: str, schema: dict) -> None:
+    """A system prompt whose reply must be a JSON object of this schema; the adapter returns the JSON text as is.
+    spike.judge registers the judge prompt this way (the prompt lives in a file, not in autorag_prompts.json)."""
+    _JSON_SYSTEMS[system] = schema
+
+
 def _schema_for(system: str | None) -> tuple[dict | None, str | None]:
     """The JSON schema for a prompt, and the string field to return as the reply text (None: return the JSON)."""
+    if system in _JSON_SYSTEMS:
+        return _JSON_SYSTEMS[system], None
     if system in _FILTER_SYSTEMS:
         return _one_field("verdict", "boolean"), None
     if system in _QUESTION_SYSTEMS:

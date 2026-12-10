@@ -13,6 +13,9 @@ keeps the key while the index no longer matches. build.json records what the ind
 compares it with now: the system's `ready()` reports any difference, so labkit stops before the first question.
 (labkit's frozen-file check also refuses an edited pages file, but only once an evaluated experiment used it.)
 
+Pages can be left out of the index by rule (`corpus.exclude`, labkit_ko.pagefilter): build.json then lists them
+(`excluded_pages`) and records the rules, which are part of the index key through `corpus`.
+
 Stored as JSON, not pickle: chunks.jsonl (the units labkit receives) and tokens.json (one token list per chunk).
 build.json is written last and also holds the build's model calls for labkit's `cost.index_build_usd` (BM25 makes
 none, so `calls` is empty).
@@ -30,6 +33,7 @@ from labkit.index import index_key
 from labkit.paths import project_root
 from labkit.project import load_project
 
+from . import pagefilter
 from .chunking import CHUNKER_VERSION, chunk_stats
 from .tokenizers import get_tokenizer
 
@@ -77,7 +81,18 @@ def expected_record(cfg: dict, root: Path | None = None) -> dict:
             "pages_sha256": hashlib.sha256(pages_path.read_bytes()).hexdigest(),
             "max_chars": cfg["chunking"]["max_chars"], "chunker_version": CHUNKER_VERSION,
             "tokenizer": cfg["retrieval"]["tokenizer"],
-            "tokenizer_packages": tokenizer_packages(cfg["retrieval"]["tokenizer"])}
+            "tokenizer_packages": tokenizer_packages(cfg["retrieval"]["tokenizer"]),
+            **_exclude_record(cfg)}
+
+
+def _exclude_rules(cfg: dict) -> list[str]:
+    return pagefilter.check_rules((cfg.get("corpus") or {}).get("exclude") or [])
+
+
+def _exclude_record(cfg: dict) -> dict:
+    """Only when pages are excluded, so an index built without the option keeps matching its record."""
+    rules = _exclude_rules(cfg)
+    return {"exclude_pages": rules} if rules else {}
 
 
 def verify(folder: Path, cfg: dict, root: Path | None = None) -> list[str]:
@@ -109,7 +124,17 @@ def build(cfg: dict, scope: str = SCOPE, root: Path | None = None) -> Path:
         raise FileExistsError(f"{folder} is already built; an index folder is written once")
     record = expected_record(cfg, root)
     pages = read_pages(root / cfg["corpus"]["pages"])
+    rules = _exclude_rules(cfg)
+    excluded = []
+    if rules:
+        kept = []
+        for page in pages:
+            why = pagefilter.reasons(page["text"], rules)
+            (excluded.append({"file": page["file"], "page": page["page"], "rules": why}) if why else kept.append(page))
+        pages = kept
     chunks, stats = chunk_stats(pages, cfg["chunking"]["max_chars"])
+    if rules:
+        stats = {**stats, "excluded_pages": excluded, "n_excluded_pages": len(excluded)}
     tokens = get_tokenizer(cfg["retrieval"]["tokenizer"])([c["content"] for c in chunks])
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / "chunks.jsonl").open("w", encoding="utf-8", newline="\n") as f:

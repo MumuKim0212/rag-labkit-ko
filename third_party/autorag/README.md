@@ -18,3 +18,27 @@ in AutoRAG's own venv (`--verify` re-checks it against the live objects: `verbat
 | `rrf_pure`, `rrf_calculate`, `fuse_per_query`, `normalize_mm`, `normalize_tmm`, `normalize_z`, `normalize_dbsf` | `nodes/hybridretrieval/hybrid_rrf.py`, `hybrid_cc.py` | `src/spike/fusion.py` | rewritten without pandas/numpy, same results where AutoRAG's are finite; zero denominators give a defined value instead of NaN; ties keep first-appearance order; duplicate ids, non-finite scores and out-of-range settings refused |
 | Outputs of AutoRAG's fusion functions (test fixture, not code) | as above, run in AutoRAG's venv by `C:\work\autorag-study\tools\fusion_reference.py` | `tests/data/autorag_fusion_reference.json` | no (recorded outputs) |
 | Page-per-record parsing (idea only) | `data/parse/langchain_parse.py` | `src/spike/pdfparse.py` | rewritten |
+
+## Parts only, fixed before use
+
+Written 2026-12-10. The fixes below come from the spike's tests against AutoRAG's code at the commit above.
+
+This repository takes parts of legacy AutoRAG (the table above): prompts, the kiwi tokenizer, the fusion functions,
+and the idea of one record per page. It does not use AutoRAG's optimizer, config format or node pipeline; the method
+is labkit's eight-step workflow (`docs/WORKFLOW.md`).
+
+Several parts were not usable as found, and were fixed or changed before use. Each fix has a test that fails on
+AutoRAG's behavior (SPIKE.md, second and third rounds):
+- Question and answer calls appended every message to a shared prompt list, so the n-th call sent 2, 3, 4, …
+  messages; the OpenAI path of `concept_completion` sent the factoid prompt, so the concept prompt was never used.
+- The llama_index filter path decided with `"true" in reply.lower()`, so a reply of "not true" counted as true.
+- The filters drop rows. The don't-know filter drops exactly the drafts a golden set needs as unanswerable
+  candidates; on this project's documents the passage-dependency filter flagged 22 of 30 drafts, 17 of them good
+  questions and every standard-terms draft (report/PROCESS.md §1.2 on the task branch), so with AutoRAG's
+  behavior the standard terms would have left the golden set. Here nothing is dropped, and the passage filter is off
+  by default.
+- The fusion normalizers divide by zero (NaN) when a list's scores are all equal, all zero or a single result; in
+  AutoRAG's own recorded outputs (`tests/data/autorag_fusion_reference.json`) such a lexical list then adds nothing
+  to the fusion. Here those cases have defined values, and bad input is refused.
+
+How this project's method differs from AutoRAG, and what AutoRAG 2.0 is: SPIKE.md, "Relation to AutoRAG".

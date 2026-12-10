@@ -144,6 +144,43 @@ packages recorded: rag-labkit, kiwipiepy, kiwipiepy-model, pymupdf, rank-bm25.
   Here those are git-ignored, so a task run inside this folder keeps its labkit records local. For a task whose
   records must be shared, start a separate project (`labkit init`) that installs this template's code.
 
+## Relation to AutoRAG (2026-12-10)
+
+This repository takes parts of legacy AutoRAG and fixes several of them before use (what and why:
+third_party/autorag/README.md); it does not follow AutoRAG's method. Sources: AutoRAG's own README and docs at
+commit `4b71027` (`README.md`, `legacy/README.md`, `legacy/docs/source/optimization/`,
+`legacy/docs/source/tutorial.md`, `docs/contributing/`).
+
+### Same goal, different procedure
+
+Legacy AutoRAG and this project share a goal: find the RAG setup that works best on one's own documents and
+questions. The procedure differs:
+
+| | Legacy AutoRAG (AutoML) | This project (labkit workflow) |
+|---|---|---|
+| How a setup is chosen | Every combination of modules and parameters in each node is run, and the best per node is kept by the configured metrics ("makes all possible combinations … selects the best result among them") | One change per experiment card, written with its hypothesis and gates before results, compared with the adopted chain's last experiment (steps 5-6) |
+| Test data | A train/test split is recommended in the docs ("Don't forget to split train and test dataset … it will occur overfitting issue"); the tool does not enforce it | The test split is fixed in step 1 and locked: labkit refuses it without `--final`, and it is run once, in step 8 |
+| Noise | Not measured | Rerun and regrade noise measured first (step 3); a difference smaller than the noise is not a result |
+| Scoring | Per-node metrics (retrieval F1, recall, nDCG, MRR; generation metrics) | A fixed LLM judge that differs from every answer model, checked against a person's grades; an LLM-free proxy chosen by its correlation with the judge (step 4) |
+| Question set | Generated QA rows, with filters that drop rows | Model drafts only as a starting point; every item rewritten, its evidence checked on the page, reviewed by a person |
+| Cost | A strategy can drop modules slower than a `speed_threshold` (`legacy/docs/source/optimization/strategies.md`); token cost is not a selection criterion in the docs read | A cost cap per question (USD and p90 latency) and a ledger of every LLM call |
+
+Searching every combination on the data used to pick the winner tends to fit that data; this is why the workflow
+tests one hypothesis at a time and keeps the test split out of every decision.
+
+### AutoRAG 2.0 is a different product
+
+At the commit above, the repository root holds AutoRAG 2.0, a TypeScript personal-librarian agent for office files
+and messengers (desktop app "Dazzi") for non-developers. Its stated values include "no pipeline tuning, no RAG degree
+required": it ships one fixed setup (hybrid search with a reranker, a local Qwen3-Embedding-0.6B embedder) and offers
+no evaluation method. Legacy AutoRAG is kept in maintenance mode ("The legacy AutoRAG is NOT abandoned"). AutoRAG's
+docs give product reasons for the change (in-place search of the user's own stores as the durable differentiator);
+they do not say that pipeline optimization failed.
+
+Ideas from 2.0 that could be tested here as experiment cards, not adopted as defaults: its fixed hybrid + reranker
+setup, the local embedder, query decomposition, a fast answer followed by a verification pass, and its document
+parser (kordoc, a Node package). None has been tried in this project.
+
 ## Not done (needs a decision)
 
 - ~~The passage-dependency filter (keep as a note, or turn off by default for this corpus).~~ Decided 2026-12-02

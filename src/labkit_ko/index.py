@@ -38,7 +38,8 @@ from .chunking import CHUNKER_VERSION, chunk_stats
 from .tokenizers import get_tokenizer
 
 SCOPE = "default"
-TOKENIZER_PACKAGES = {"ko_kiwi": ("kiwipiepy", "kiwipiepy-model"), "space": ()}
+TOKENIZER_PACKAGES = {"ko_kiwi": ("kiwipiepy", "kiwipiepy-model"), "ko_kiwi_content": ("kiwipiepy", "kiwipiepy-model"),
+                      "space": ()}
 
 
 def check_scope(scope: str) -> None:

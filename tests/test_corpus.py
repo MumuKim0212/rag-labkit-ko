@@ -168,3 +168,28 @@ def test_one_kiwi_instance_is_reused():
 def test_an_unknown_tokenizer_is_refused():
     with pytest.raises(ValueError, match="unknown"):
         get_tokenizer("porter_stemmer")
+
+
+def test_content_tokens_drop_a_questions_form_and_keep_its_topic():
+    from labkit_ko.tokenizers import tokenize_ko_kiwi_content
+    q, page = tokenize_ko_kiwi_content(["주택연금은 몇 살부터 가입할 수 있어요?",
+                                        "주택연금 가입자격은 주택소유자 또는 배우자가 55세 이상으로"])
+    assert q == ["주택", "연금", "살", "가입"]
+    assert {"주택", "연금", "가입", "55", "세"} <= set(page) and not {"은", "가", "으로"} & set(page)
+    (form,) = tokenize_ko_kiwi_content(["신용거래 담보비율이 부족하면 어떻게 되나요?"])
+    assert form == ["신용", "거래", "담보", "비율", "부족"]  # 어떻 (VA-I), 되, 나요 dropped
+    (trade,) = tokenize_ko_kiwi_content(["증권사가 제 주문 없이 주식을 사고팔 수 있어요?"])
+    assert {"증권사", "주문", "주식"} <= set(trade) and not {"수", "있", "어요", "가", "을", "제"} & set(trade)
+
+
+def test_the_content_tokenizer_is_chosen_by_name_and_records_kiwi_versions():
+    from labkit_ko import index
+    from labkit_ko.tokenizers import tokenize_ko_kiwi_content
+    assert get_tokenizer("ko_kiwi_content") is tokenize_ko_kiwi_content
+    assert set(index.tokenizer_packages("ko_kiwi_content")) == {"kiwipiepy", "kiwipiepy-model"}
+
+
+def test_content_tokens_keep_irregular_verb_and_adjective_stems():
+    from labkit_ko.tokenizers import tokenize_ko_kiwi_content
+    # kiwi tags them VA-I, VV-R: the base tag decides, so 가깝 and 받 stay
+    assert tokenize_ko_kiwi_content(["가까운 지점에서 이자를 더 받나요?"])[0] == ["가깝", "지점", "이자", "받"]

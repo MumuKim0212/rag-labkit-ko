@@ -1,33 +1,95 @@
-"""labkit_ko's system for labkit: BM25 over page-bounded chunks, tokenized with kiwi (`kiwi-bm25`).
-
-Only retrieval is implemented (`labkit run --retrieval-only`): the answer step needs a model API, which this code
-does not call. `run()` raises NotImplementedError, which labkit treats as "stop the batch", not as a failed question.
+"""labkit_ko's system for labkit: BM25 over page-bounded chunks, tokenized with kiwi, and a one-call answer step
+(`kiwi-bm25`).
 
 What labkit receives per question (labkit.systems):
-- `context`: the top `retrieval.k` chunks, each {chunk_id, source, page, content, score} from the index folder.
-  A chunk that shares no token with the question (BM25 score 0) is never returned, so a question the corpus has no
-  words for gets an empty context instead of the first chunks of the first file;
+- `context`: the top `retrieval.k` chunks, each {chunk_id, source, page, content, score} from the index folder:
+  exactly what the answer model reads. A chunk that shares no token with the question (BM25 score 0) is never
+  returned, so a question the corpus has no words for gets an empty context instead of the first chunks of the
+  first file;
 - `steps["pool"]`: the top `retrieval.pool` chunks before the cut to k (same rule), so `pool_page_hit` shows what a
   reranker could still fix;
 - `steps["index_key"]`: the key recorded in the loaded folder's build.json; labkit fails the question if the
-  config's differs.
-`ready()` loads the index and checks it against the config and its inputs (labkit_ko.index.verify): a stale index stops
-the batch before the first question. Ties keep corpus order (a stable sort), so two runs return the same list.
-Only scope `default` exists (labkit_ko.index.SCOPE); another scope is refused.
+  config's differs;
+- `steps["calls"]`: the answer call (node `answer`), recorded even when its reply is refused (it was billed).
+`ready()` loads the index and checks it against the config and its inputs (labkit_ko.index.verify), and checks the
+answer prompt file when it exists: a stale index or a broken prompt stops the batch before the first question.
+Ties keep corpus order (a stable sort), so two runs return the same list. Only scope `default` exists.
+
+Answer step (`run`), one model call:
+- config `answer: {provider: gemini, model: ..., prompt: prompts/answer_v1.md, temperature: 0}`; the prompt file
+  follows labkit_ko.promptfile, with placeholders {question} and {context};
+- the context is the k chunks numbered [1]..[k], each with its file and page;
+- the reply is one JSON object {"answerable": bool, "answer": str, "sources": [int]} (the Gemini adapter asks for
+  that schema). `answerable: false` -> status `abstained` with no citations; else `answered`, and each source number
+  is mapped in code to its chunk's {chunk_id, source, page}. A number outside 1..k is dropped and listed in
+  `steps["invalid_sources"]`; the model never writes a file name or page itself;
+- `answer` is the model's text followed by the source list (`출처: [1] 파일 p.3`), what a user would see;
+- no context (no chunk shares a token with the question): `abstained` without a model call;
+- a reply that is not that object: status `error` with the call kept in `steps`, so labkit reports it as a failed
+  question (rerun retries it) and its cost shows as wasted.
 """
 
+import json
 import threading
+import time
 
 from rank_bm25 import BM25Okapi
 
+from labkit.paths import project_root
 from labkit.systems import register_system
 
+from . import promptfile
 from .index import SCOPE, check_scope, index_folder, load, verify
+from .providers import get_provider, register_json_prompt
+from .qagen import UnusableReply, call
 from .tokenizers import get_tokenizer
+
+ANSWER_FIELDS = ("question", "context")
+ANSWER_SCHEMA = {"type": "object",
+                 "properties": {"answerable": {"type": "boolean"}, "answer": {"type": "string"},
+                                "sources": {"type": "array", "items": {"type": "integer"}}},
+                 "required": ["answerable", "answer", "sources"]}
+NO_CONTEXT = "제공된 문서에서 관련 내용을 찾지 못했습니다."
 
 
 class StaleIndex(RuntimeError):
     pass
+
+
+def format_context(units: list[dict]) -> str:
+    return "\n\n".join(f"[{i}] {u['source']} p.{u['page']}\n{u['content']}" for i, u in enumerate(units, 1))
+
+
+def parse_answer(text: str) -> tuple[bool, str, list[int]]:
+    try:
+        value = json.loads(text)
+    except json.JSONDecodeError:
+        raise ValueError(f"answer reply is not JSON: {text[:200]!r}") from None
+    if not isinstance(value, dict):
+        raise ValueError(f"answer reply is not a JSON object: {text[:200]!r}")
+    answerable, answer, sources = value.get("answerable"), value.get("answer"), value.get("sources")
+    if not isinstance(answerable, bool):
+        raise ValueError(f"answer reply has no boolean `answerable`: {text[:200]!r}")
+    if not isinstance(answer, str) or not answer.strip():
+        raise ValueError(f"answer reply has no `answer` text: {text[:200]!r}")
+    if not isinstance(sources, list) or not all(isinstance(n, int) and not isinstance(n, bool) for n in sources):
+        raise ValueError(f"answer reply `sources` is not a list of whole numbers: {text[:200]!r}")
+    return answerable, answer.strip(), sources
+
+
+def cite(units: list[dict], sources: list[int]) -> tuple[list[dict], list[int], list[int]]:
+    """(citations, the source numbers used, the numbers outside 1..k); a chunk cited twice is listed once."""
+    citations, used, invalid, seen = [], [], [], set()
+    for n in sources:
+        if not 1 <= n <= len(units):
+            invalid.append(n)
+            continue
+        u = units[n - 1]
+        if u["chunk_id"] not in seen:
+            seen.add(u["chunk_id"])
+            used.append(n)
+            citations.append({"chunk_id": u["chunk_id"], "source": u["source"], "page": u["page"]})
+    return citations, used, invalid
 
 
 class KiwiBM25:
@@ -38,6 +100,8 @@ class KiwiBM25:
         self.tokenize = get_tokenizer(cfg["retrieval"]["tokenizer"])
         self._scopes: dict[str, tuple[list[dict], BM25Okapi, str]] = {}
         self._lock = threading.Lock()
+        self._prompt: tuple[str, str] | None = None
+        self._complete = None
 
     def _scope(self, scope: str):
         check_scope(scope)
@@ -51,13 +115,32 @@ class KiwiBM25:
                 self._scopes[scope] = (chunks, BM25Okapi(tokens), record["index_key"])
             return self._scopes[scope]
 
+    def _answer_setup(self):
+        with self._lock:
+            if self._prompt is None:
+                answer = self.cfg.get("answer") or {}
+                if not answer.get("model") or not answer.get("prompt"):
+                    raise ValueError("answer.model and answer.prompt must be set in the config for an answer run")
+                system, user = promptfile.load(project_root() / answer["prompt"], ANSWER_FIELDS)
+                register_json_prompt(system, ANSWER_SCHEMA)
+                self._complete = get_provider(answer.get("provider", "gemini"), answer["model"])
+                self._prompt = (system, user)
+            return self._prompt, self._complete
+
     def ready(self) -> tuple[bool, str]:
         """Loads and checks the index and warms the tokenizer before the batch, so the first questions' latency is
-        the search, not the start-up (else labkit's p90 latency reports the model load)."""
+        the search, not the start-up (else labkit's p90 latency reports the model load). Checks the answer prompt
+        when its file exists (a retrieval-only run does not need it)."""
         try:
             self._scope(SCOPE)
         except StaleIndex as e:
             return False, str(e)
+        prompt = (self.cfg.get("answer") or {}).get("prompt")
+        if prompt and (project_root() / prompt).is_file():
+            try:
+                promptfile.load(project_root() / prompt, ANSWER_FIELDS)
+            except ValueError as e:
+                return False, str(e)
         self.tokenize(["warm up"])
         return True, ""
 
@@ -76,7 +159,31 @@ class KiwiBM25:
         return pool[: self.k]
 
     def run(self, question: str, scope: str) -> dict:
-        raise NotImplementedError("kiwi-bm25 has no answer step yet; use --retrieval-only")
+        steps: dict = {"calls": []}
+        start = time.perf_counter()
+        context = self.retrieve(question, scope, steps)
+        searches = [{"query": question, "chunk_ids": [u["chunk_id"] for u in context],
+                     "seconds": time.perf_counter() - start}]
+        base = {"context": context, "searches": searches, "n_searches": 1, "steps": steps}
+        if not context:
+            return {**base, "status": "abstained", "answer": NO_CONTEXT, "citations": []}
+        (system, user), complete = self._answer_setup()
+        messages = [{"role": "system", "content": system},
+                    {"role": "user", "content": promptfile.fill(user, {"question": question.strip(),
+                                                                         "context": format_context(context)})}]
+        try:
+            text = call(complete, messages, "answer", steps, float((self.cfg.get("answer") or {}).get("temperature", 0)))
+            answerable, answer, sources = parse_answer(text)
+        except (UnusableReply, ValueError) as e:
+            return {**base, "status": "error", "error": f"{type(e).__name__}: {e}"}
+        if not answerable:
+            return {**base, "status": "abstained", "answer": answer, "citations": []}
+        citations, used, invalid = cite(context, sources)
+        if invalid:
+            steps["invalid_sources"] = invalid
+        listing = "; ".join(f"[{n}] {context[n - 1]['source']} p.{context[n - 1]['page']}" for n in used)
+        return {**base, "status": "answered", "answer": answer + (f"\n\n출처: {listing}" if listing else ""),
+                "citations": citations}
 
 
 @register_system("kiwi-bm25")

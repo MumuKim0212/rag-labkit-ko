@@ -7,7 +7,7 @@
 
 name: 000_baseline
 card: null
-description: kiwi BM25 over page-bounded chunks of up to 80 characters, k=3 (retrieval only; no answer step yet)
+description: kiwi BM25 over page-bounded chunks of up to 80 characters, k=3, one-call answer step (prompts/answer_v1.md)
 
 system: kiwi-bm25               # src/labkit_ko/system.py
 
@@ -23,7 +23,8 @@ retrieval:
   pool: 10                      # candidates kept in steps["pool"] before the cut to k
 
 answer:
-  model: example-answer-model   # not used yet: the spike runs --retrieval-only
+  provider: gemini              # a labkit_ko.providers name
+  model: example-answer-model   # choose in step 1 (Project facts); must differ from judge.model
   prompt: prompts/answer_v1.md
   temperature: 0
 

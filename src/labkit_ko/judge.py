@@ -22,7 +22,6 @@ answer and the evidence quotes, not the retrieved context: it grades correctness
 """
 
 import json
-import re
 import threading
 from pathlib import Path
 
@@ -30,38 +29,31 @@ from labkit.judges import register_judge
 from labkit.paths import project_root
 from labkit.project import load_project
 
+from . import promptfile
 from .providers import get_provider, register_json_prompt
 from .qagen import call
 
 FIELDS = ("question", "expected_behavior", "target_answer", "evidence", "status", "answer")
-USER_MARKER = "=== USER ==="
+USER_MARKER = promptfile.USER_MARKER
 MAX_SCORE = 2
 SCHEMA = {"type": "object",
           "properties": {"reason": {"type": "string"},
                          "correctness": {"type": "integer", "minimum": 0, "maximum": MAX_SCORE}},
           "required": ["reason", "correctness"]}
-_PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
-_HEADER = re.compile(r"\A\s*<!--.*?-->\s*", re.DOTALL)
+_PLACEHOLDER = promptfile.PLACEHOLDER
 
 _models: dict[tuple[str, str], object] = {}
 _lock = threading.Lock()
 
 
 def load_prompt(path: Path) -> tuple[str, str]:
-    """(system, user template) from a prompt file; refused if the marker or the placeholders are not exactly right."""
-    text = _HEADER.sub("", path.read_text(encoding="utf-8"), count=1)
-    if text.count(USER_MARKER) != 1:
-        raise ValueError(f"{path}: needs exactly one line {USER_MARKER!r} between the system and the user text")
-    system, user = (part.strip() for part in text.split(USER_MARKER))
-    found = set(_PLACEHOLDER.findall(system + "\n" + user))
-    if found != set(FIELDS):
-        missing, unknown = sorted(set(FIELDS) - found), sorted(found - set(FIELDS))
-        raise ValueError(f"{path}: placeholders must be exactly {list(FIELDS)}; missing {missing}, unknown {unknown}")
-    return system, user
+    """(system, user template) from a prompt file (labkit_ko.promptfile); refused if the marker or the placeholders
+    are not exactly FIELDS."""
+    return promptfile.load(path, FIELDS)
 
 
 def fill(template: str, values: dict[str, str]) -> str:
-    return _PLACEHOLDER.sub(lambda m: values[m.group(1)], template)
+    return promptfile.fill(template, values)
 
 
 def item_values(item: dict, run: dict) -> dict[str, str]:

@@ -131,3 +131,30 @@ def test_a_refused_reply_is_still_recorded_because_it_was_billed(gemini):
     with pytest.raises(RuntimeError):
         call(complete, [{"role": "user", "content": "q"}], "qagen.query", steps, 0.0)
     assert [(c["node"], c["input_tokens"], c["output_tokens"]) for c in steps["calls"]] == [("qagen.query", 30, 4)]
+
+
+def test_threads_that_call_at_once_share_one_client(monkeypatch):
+    # dev_000_baseline (2026-12-10): 4 threads made their first call together, each made a client, and a replaced
+    # client was closed under the thread still using it ("Cannot send a request, as the client has been closed").
+    import threading
+    import time
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    made, models = [], FakeModels(response())
+
+    def slow_client():
+        time.sleep(0.05)  # creating a real client takes time, which opens the window
+        made.append(1)
+        return SimpleNamespace(models=models)
+    monkeypatch.setattr(providers, "_gemini_client", slow_client)
+    complete = providers.get_provider("gemini", "gemini-3.5-flash-lite")
+    barrier = threading.Barrier(8)
+
+    def worker():
+        barrier.wait()
+        complete([{"role": "user", "content": "q"}], 0.0)
+    threads = [threading.Thread(target=worker) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(made) == 1 and len(models.requests) == 8

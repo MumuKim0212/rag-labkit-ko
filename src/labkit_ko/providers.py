@@ -29,6 +29,7 @@ for the filters ({"is_dont_know": bool}) gives fewer `unclear` verdicts (labkit_
 """
 
 import json
+import threading
 import time
 from typing import Callable
 
@@ -126,11 +127,16 @@ def make_gemini(model: str) -> Complete:
     from google.genai import types
 
     client = None
+    lock = threading.Lock()
 
     def complete(messages: list[dict], temperature: float) -> Reply:
         nonlocal client
-        if client is None:
-            client = _gemini_client()
+        # One client per adapter, made once: labkit calls from several threads, and a second client that replaced
+        # the first closed it while another thread was using it ("the client has been closed", dev_000_baseline
+        # A002/A004/A006, 2026-12-10).
+        with lock:
+            if client is None:
+                client = _gemini_client()
         system = "\n\n".join(m["content"] for m in messages if m["role"] == "system") or None
         contents = [types.Content(role="model" if m["role"] == "assistant" else "user", parts=[types.Part(text=m["content"])])
                     for m in messages if m["role"] != "system"]

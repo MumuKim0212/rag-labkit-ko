@@ -1,8 +1,8 @@
 # Spike: AutoRAG parts + labkit (2026-11-28)
 
 > **Renamed 2026-12-10:** the Python package `spike` is now `labkit_ko` (`src/labkit_ko/`), and the repository is
-> `rag-labkit-ko`. This file is the spike's record and keeps the old names: read `python -m spike.X` as
-> `python -m labkit_ko.X`, and `src/spike/` as `src/labkit_ko/`.
+> `rag-labkit-ko`. Module names and paths in this file were updated to the new names; "the spike" still names
+> this exploratory phase.
 
 Goal: check that the parts of AutoRAG (legacy, commit `4b71027`) worth keeping fit labkit's contracts, without a
 model API. Nothing here calls a model. What was taken from AutoRAG and how it was changed: `third_party/autorag/README.md`.
@@ -17,15 +17,15 @@ model API. Nothing here calls a model. What was taken from AutoRAG and how it wa
 
 ## Steps and results
 
-1. Corpus: `python tests/synthetic.py corpus/raw` (was `scripts/make_pdfs.py`), then `python -m spike.pdfparse corpus/raw corpus/pages.jsonl` (with `src` on
+1. Corpus: `python tests/synthetic.py corpus/raw` (was `scripts/make_pdfs.py`), then `python -m labkit_ko.pdfparse corpus/raw corpus/pages.jsonl` (with `src` on
    the path): 8 pages from 3 synthetic Korean PDFs, 1 empty page kept, so 취업규칙.pdf pages 3 and 4 keep their numbers.
-2. Question generation (`src/spike/qagen.py`): AutoRAG's prompts, verbatim, with new calls. Tested with a fake
+2. Question generation (`src/labkit_ko/qagen.py`): AutoRAG's prompts, verbatim, with new calls. Tested with a fake
    model only: every call sends exactly 2 messages and only its own chunk (AutoRAG's sent 2, 3, 4, ...); every call
    is recorded with `record_call`; drafts have no `split`, so labkit refuses them until a person finishes them.
    No draft was generated (that needs an API key).
 3. Golden set: 15 answerable + 5 unanswerable (4 near misses), all `dev`, written by the agent (`golden/review_log.md`).
 4. `labkit golden-check`: 20 items, 0 problems. A target moved to the wrong page is named (test).
-5. Index and runs: `python -m spike.index --config configs/baseline.yaml` (18 chunks in `out/index/1aa2fe812f/default`),
+5. Index and runs: `python -m labkit_ko.index --config configs/baseline.yaml` (18 chunks in `out/index/1aa2fe812f/default`),
    smoke run + `labkit show`, then `labkit run --retrieval-only` four times (`ro_a`..`ro_d`) and `labkit evaluate`:
    - page_hit@1 0.867, page_hit@3 1.0, mrr 0.933, evid@3 1.0 on the 15 answerable items; the same in all four runs,
      and the context and pool of every question identical.
@@ -47,7 +47,7 @@ What was taken and how it was changed is in `third_party/autorag/README.md`.
 
 - **Prompts:** `tools/dump_prompts.py` (in `C:\work\autorag-study`, run with AutoRAG's venv) now dumps en and ko of
   the factoid, concept and two-hop question prompts, the basic and concise answer prompts, both filter prompts and
-  the don't-know phrases into `src/spike/autorag_prompts.json` (18 texts, 6,315 characters); `--verify` against the
+  the don't-know phrases into `src/labkit_ko/autorag_prompts.json` (18 texts, 6,315 characters); `--verify` against the
   live objects: `verbatim: True`. The Korean factoid and basic texts are identical to the first round's dump, which
   the new file replaces.
 - **qagen:** question kind (`factoid_single_hop`, `concept_completion`), answer style (`basic`, `concise`) and
@@ -76,11 +76,11 @@ fixed items got a test that fails on the old code first.
 
 | Finding | Decision | What changed |
 |---|---|---|
-| B1 stale index | fixed | build.json records index key, pages file and its SHA-256, max_chars, chunker version, tokenizer and kiwi package versions; `spike.index.verify` compares them with now, so `ready()` fails and `labkit run` stops before the first question. Checked: with `verify` disabled the same run finished 20 questions on the stale index. `steps["index_key"]` now comes from build.json (S8) |
+| B1 stale index | fixed | build.json records index key, pages file and its SHA-256, max_chars, chunker version, tokenizer and kiwi package versions; `labkit_ko.index.verify` compares them with now, so `ready()` fails and `labkit run` stops before the first question. Checked: with `verify` disabled the same run finished 20 questions on the stale index. `steps["index_key"]` now comes from build.json (S8) |
 | B2, N6 chunking | fixed | no chunk is longer than `max_chars`: an oversize "sentence" (table, list, no sentence end) is cut at line breaks, then spaces, then inside a word; a sentence that fits is never cut; `다.둘째` ends a sentence, `1.5` does not. `CHUNKER_VERSION` 2; build.json counts the cut sentences (0 on the synthetic corpus, so its chunks did not change) |
 | B3 NFD text | fixed | page text is NFC in pdfparse, and both tokenizers normalize their input (a question typed in NFD) |
 | B4 versions | fixed | requirements.txt pins kiwipiepy, kiwipiepy-model, pymupdf, rank-bm25; labkit now records all five packages per run |
-| B5, S7 drafting | fixed except the real provider | `python -m spike.drafting`: drafts from whole pages (not baseline chunks), both filters, buckets, calls.jsonl, summary with labkit.cost.totals; an unpriced model is refused before any call; output never overwritten; labkit.env.setup() first. Provider `fake` only: the real one waits for the choice of API (spike/providers.py says what it must return) |
+| B5, S7 drafting | fixed except the real provider | `python -m labkit_ko.drafting`: drafts from whole pages (not baseline chunks), both filters, buckets, calls.jsonl, summary with labkit.cost.totals; an unpriced model is refused before any call; output never overwritten; labkit.env.setup() first. Provider `fake` only: the real one waits for the choice of API (labkit_ko/providers.py says what it must return) |
 | S1 test fixtures | fixed | tests build their own project from tests/data and tests/synthetic.py (checked: 108 passed in a folder holding only src/ and tests/) |
 | S2 frozen spike results | not now | deleting results/ro_*, out/, the synthetic corpus and golden set belongs with the first commit when the real corpus arrives; deleting now only removes this file's evidence. With B1 fixed, deleting them no longer exposes a stale index |
 | S3 zero-score hits | fixed | chunks with BM25 score 0 are not returned (context and pool), and each unit has its `score`. Unanswerable U01-U05 still score 3.5-10.9 at the top (particles and endings are tokens), so a score threshold does not separate them: a POS-filter card |
@@ -111,7 +111,7 @@ packages recorded: rag-labkit, kiwipiepy, kiwipiepy-model, pymupdf, rank-bm25.
 - **Usage, measured:** `candidates_token_count` leaves out thinking (prompt 41, candidates 3, thoughts 418, total
   462), so the adapter reports output = candidates + thoughts, as labkit bills it. Ignoring this would have counted
   under 1% of that call's output cost.
-- **Adapter (`spike/providers.py` `gemini`, google-genai 3.6.1 pinned):** system prompt to `system_instruction`,
+- **Adapter (`labkit_ko/providers.py` `gemini`, google-genai 3.6.1 pinned):** system prompt to `system_instruction`,
   thinking pinned to `minimal` and recorded in the summary, one-field JSON as AutoRAG's structured output (question
   `query`, answer `answer`, filters `verdict`). Refused but recorded (billed): another `model_version` than asked, no
   text, a reply without the field. A draft run that stops keeps calls.jsonl and a `failed` summary.
@@ -189,7 +189,7 @@ parser (kordoc, a Node package). None has been tried in this project.
 
 - ~~The passage-dependency filter (keep as a note, or turn off by default for this corpus).~~ Decided 2026-12-02
   (owner): off by default, `--passage-filter` turns it on. On the 23 provided documents it flagged 22 of 30 drafts,
-  17 of them questions a reviewer keeps, and every standard-terms draft (spike.qafilter docstring).
+  17 of them questions a reviewer keeps, and every standard-terms draft (labkit_ko.qafilter docstring).
 - The answer step and the judge (models to be chosen in WORKFLOW.md "Project facts"; the judge must differ from
   every answer model).
 - Chunk size and kiwi token filtering before the baseline (see the wrap-up).

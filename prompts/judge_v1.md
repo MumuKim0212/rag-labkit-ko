@@ -1,10 +1,10 @@
 <!--
-judge_v1: the judge prompt of `rubric-v1` (src/spike/judge.py). Introduced in step 1 (2026-12-02); first version.
+judge_v1: the judge prompt of `rubric-v1` (src/labkit_ko/judge.py). Introduced in step 1 (2026-12-02); first version.
 Frozen from its first use in a grade: a change is a new file (judge_v2.md), and grades from different versions are
 not compared.
 Format: everything up to the line "=== USER ===" is the system instruction; the rest is the user message. This
 comment is not sent.
-Placeholders, all required and filled by src/spike/judge.py: {question} {expected_behavior} {target_answer}
+Placeholders, all required and filled by src/labkit_ko/judge.py: {question} {expected_behavior} {target_answer}
 {evidence} {status} {answer}.
 Reply: a JSON object {"reason": "...", "correctness": 0|1|2}; the Gemini adapter enforces the shape.
 -->

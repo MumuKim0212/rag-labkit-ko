@@ -12,4 +12,4 @@ kiwipiepy==0.25.1
 kiwipiepy-model==0.25.0
 pymupdf==2.2
 rank-bm25==0.2.2
-google-genai==3.6.1          # spike/providers.py `gemini` (golden-set drafting)
+google-genai==3.6.1          # labkit_ko/providers.py `gemini` (golden-set drafting)

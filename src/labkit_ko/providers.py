@@ -1,4 +1,4 @@
-"""Model adapters for spike.qagen / spike.qafilter: a name -> a `complete(messages, temperature) -> Reply` function.
+"""Model adapters for labkit_ko.qagen / labkit_ko.qafilter: a name -> a `complete(messages, temperature) -> Reply` function.
 
 - `fake`: a deterministic stand-in for dry runs and tests, which calls nothing.
 - `gemini`: Google's Gemini API through the google-genai SDK; the key is GEMINI_API_KEY (.env, labkit.env).
@@ -10,7 +10,7 @@
     candidates + thoughts, thinking_tokens = thoughts.
   * JSON output with one field, as AutoRAG's OpenAI path asked for structured output: questions `{"query": str}`
     and answers `{"answer": str}` (the string is returned as the reply text; in plain text 2 of 7 real drafts came
-    back as a list of several questions), filters `{"verdict": bool}` (spike.qafilter.parse_verdict reads the JSON).
+    back as a list of several questions), filters `{"verdict": bool}` (labkit_ko.qafilter.parse_verdict reads the JSON).
     A reply without the field is refused (and still recorded: it was billed).
   * Refused instead of kept quietly: a reply whose `model_version` is another model (Google routes some deprecated
     ids to newer models), and a reply with no text (a safety stop, a length stop), naming the finish reason.
@@ -18,7 +18,7 @@
 A further provider is one function registered here (WORKFLOW.md "Project facts" names the models): it sends the messages,
 reads the API key with labkit.env.require_env, and returns a Reply with the token usage the provider reported (never
 an estimate), `output_tokens` including any thinking tokens. Asking the provider for JSON or structured output
-for the filters ({"is_dont_know": bool}) gives fewer `unclear` verdicts (spike.qafilter.parse_verdict reads both).
+for the filters ({"is_dont_know": bool}) gives fewer `unclear` verdicts (labkit_ko.qafilter.parse_verdict reads both).
 
     @register_provider("my-api")
     def make_my_api(model: str) -> Complete:
@@ -48,7 +48,7 @@ def register_provider(name: str):
 
 def get_provider(name: str, model: str) -> Complete:
     if name not in PROVIDERS:
-        raise ValueError(f"unknown provider {name!r}; registered: {sorted(PROVIDERS)} (add one in spike/providers.py)")
+        raise ValueError(f"unknown provider {name!r}; registered: {sorted(PROVIDERS)} (add one in labkit_ko/providers.py)")
     return PROVIDERS[name](model)
 
 
@@ -90,7 +90,7 @@ _JSON_SYSTEMS: dict[str, dict] = {}
 
 def register_json_prompt(system: str, schema: dict) -> None:
     """A system prompt whose reply must be a JSON object of this schema; the adapter returns the JSON text as is.
-    spike.judge registers the judge prompt this way (the prompt lives in a file, not in autorag_prompts.json)."""
+    labkit_ko.judge registers the judge prompt this way (the prompt lives in a file, not in autorag_prompts.json)."""
     _JSON_SYSTEMS[system] = schema
 
 

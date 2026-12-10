@@ -5,7 +5,7 @@ Procedure, values, and formats live in the documents listed below: add them ther
 Keep guide comment in place after editing.
 -->
 
-# AutoRAG spike: RAG experiment repo
+# rag-labkit-ko: RAG experiments on Korean documents, on rag-labkit
 
 _One line: what the system answers, over which corpus._ Deadline: _date_.
 

@@ -1,7 +1,7 @@
 """Draft golden-set questions from the extracted pages and sort them for review: the one entry point that calls a
 model for the golden set.
 
-    python -m spike.drafting --name draft_001 (--n 20 | --per-file 12) --seed 1 --provider fake --model fake-model
+    python -m labkit_ko.drafting --name draft_001 (--n 20 | --per-file 12) --seed 1 --provider fake --model fake-model
         [--min-chars 200] [--pages corpus/pages.jsonl] [--kind factoid_single_hop] [--style basic] [--lang ko]
         [--pricing configs/pricing.yaml] [--passage-filter]
 
@@ -12,7 +12,7 @@ pages when it has K or fewer), so every document is in the golden set and the sp
 chapter from one). Both draws use one random.Random(seed), files in name order, so a run is repeatable.
 
 Writes out/drafts/<name>/ (local, not committed; never overwritten):
-- keep.jsonl, dontknow.jsonl, passage_dependent.jsonl, unclear.jsonl: the drafts by review bucket (spike.qafilter;
+- keep.jsonl, dontknow.jsonl, passage_dependent.jsonl, unclear.jsonl: the drafts by review bucket (labkit_ko.qafilter;
   passage_dependent.jsonl stays empty unless --passage-filter is given);
 - calls.jsonl: every model call (labkit.cost.record_call records) for the LLM call ledger in report/PROCESS.md;
 - summary.json: the settings, the pages file's hash, the counts per bucket and the cost (labkit.cost.totals).
@@ -112,7 +112,7 @@ def run(name: str, n: int | None, seed: int, provider: str, model: str, pages_fi
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="python -m spike.drafting")
+    parser = argparse.ArgumentParser(prog="python -m labkit_ko.drafting")
     parser.add_argument("--name", required=True)
     how_many = parser.add_mutually_exclusive_group(required=True)
     how_many.add_argument("--n", type=int, help="pages drawn from all pages")
@@ -127,7 +127,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--lang", default="ko", choices=LANGS)
     parser.add_argument("--pricing", default=None, help="default: configs/pricing.yaml")
     parser.add_argument("--passage-filter", action="store_true",
-                        help="also run the passage-dependency filter (off by default; spike.qafilter says why)")
+                        help="also run the passage-dependency filter (off by default; labkit_ko.qafilter says why)")
     args = parser.parse_args(argv)
     out = run(args.name, args.n, args.seed, args.provider, args.model, args.pages, args.kind, args.style, args.lang,
               args.pricing, passage_filter=args.passage_filter, per_file=args.per_file, min_chars=args.min_chars)

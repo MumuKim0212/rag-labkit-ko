@@ -1,6 +1,6 @@
-"""The spike's system for labkit: BM25 over page-bounded chunks, tokenized with kiwi (`kiwi-bm25`).
+"""labkit_ko's system for labkit: BM25 over page-bounded chunks, tokenized with kiwi (`kiwi-bm25`).
 
-Only retrieval is implemented (`labkit run --retrieval-only`): the answer step needs a model API, which the spike
+Only retrieval is implemented (`labkit run --retrieval-only`): the answer step needs a model API, which this code
 does not call. `run()` raises NotImplementedError, which labkit treats as "stop the batch", not as a failed question.
 
 What labkit receives per question (labkit.systems):
@@ -11,9 +11,9 @@ What labkit receives per question (labkit.systems):
   reranker could still fix;
 - `steps["index_key"]`: the key recorded in the loaded folder's build.json; labkit fails the question if the
   config's differs.
-`ready()` loads the index and checks it against the config and its inputs (spike.index.verify): a stale index stops
+`ready()` loads the index and checks it against the config and its inputs (labkit_ko.index.verify): a stale index stops
 the batch before the first question. Ties keep corpus order (a stable sort), so two runs return the same list.
-Only scope `default` exists (spike.index.SCOPE); another scope is refused.
+Only scope `default` exists (labkit_ko.index.SCOPE); another scope is refused.
 """
 
 import threading
@@ -76,7 +76,7 @@ class KiwiBM25:
         return pool[: self.k]
 
     def run(self, question: str, scope: str) -> dict:
-        raise NotImplementedError("the spike has no answer step (it needs a model API); use --retrieval-only")
+        raise NotImplementedError("kiwi-bm25 has no answer step yet; use --retrieval-only")
 
 
 @register_system("kiwi-bm25")

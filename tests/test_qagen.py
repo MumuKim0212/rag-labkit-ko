@@ -6,8 +6,8 @@ import json
 import pytest
 
 from labkit.golden import read_golden_file
-from spike import qagen
-from spike.qagen import Reply
+from labkit_ko import qagen
+from labkit_ko.qagen import Reply
 
 CHUNKS = [{"chunk_id": f"doc.pdf#p{i}#c0", "source": "doc.pdf", "page": i, "content": f"{i}번 문서의 내용이다."}
           for i in range(1, 6)]

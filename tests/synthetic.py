@@ -1,10 +1,10 @@
-"""The spike's synthetic corpus: three small Korean PDFs of a fictional company, and a writer for test PDFs.
+"""The synthetic test corpus (made during the spike, SPIKE.md): three small Korean PDFs of a fictional company, and a writer for test PDFs.
 
 Test data, not the project's corpus: tests build these PDFs in a temporary folder, so replacing corpus/ with real
 documents does not break the tests. Two things are deliberate:
 - 취업규칙.pdf has an empty page 2, so a parser that drops empty pages would shift the numbers of the pages after it;
 - file names are Korean, so the NFC handling of `source` and `targets[].file` is exercised.
-tests/data/pages.jsonl is what spike.pdfparse extracted from them (and tests/data/golden.jsonl the golden set over it).
+tests/data/pages.jsonl is what labkit_ko.pdfparse extracted from them (and tests/data/golden.jsonl the golden set over it).
 
     python tests/synthetic.py corpus/raw      # writes the three PDFs into a folder
 """

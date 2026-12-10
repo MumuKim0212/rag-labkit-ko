@@ -4,7 +4,7 @@ Registered as `rubric-v1`; chosen in the config:
 
     judge: {name: rubric-v1, provider: gemini, model: gemini-3.6-flash, prompt: prompts/judge_v1.md}
 
-`provider` is a spike.providers name (default `gemini`). The judge model must differ from `answer.model`: a config
+`provider` is a labkit_ko.providers name (default `gemini`). The judge model must differ from `answer.model`: a config
 that names the same model for both is refused (labkit's step-1 check says the same).
 
 The prompt file holds every word the model reads: a leading HTML comment (the header, not sent), the system text, a

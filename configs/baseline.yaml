@@ -9,16 +9,16 @@ name: 000_baseline
 card: null
 description: kiwi BM25 over page-bounded chunks of up to 80 characters, k=3 (retrieval only; no answer step yet)
 
-system: kiwi-bm25               # src/spike/system.py
+system: kiwi-bm25               # src/labkit_ko/system.py
 
 corpus:
-  pages: corpus/pages.jsonl     # python -m spike.pdfparse corpus/raw corpus/pages.jsonl
+  pages: corpus/pages.jsonl     # python -m labkit_ko.pdfparse corpus/raw corpus/pages.jsonl
 
 chunking:
   max_chars: 80                 # sentences packed up to this length, never across a page
 
 retrieval:
-  tokenizer: ko_kiwi            # src/spike/tokenizers.py: ko_kiwi | space
+  tokenizer: ko_kiwi            # src/labkit_ko/tokenizers.py: ko_kiwi | space
   k: 3
   pool: 10                      # candidates kept in steps["pool"] before the cut to k
 
@@ -28,8 +28,8 @@ answer:
   temperature: 0
 
 judge:
-  name: rubric-v1             # src/spike/judge.py
-  provider: gemini              # a spike.providers name
+  name: rubric-v1             # src/labkit_ko/judge.py
+  provider: gemini              # a labkit_ko.providers name
   model: example-judge-model
   prompt: prompts/judge_v1.md
 

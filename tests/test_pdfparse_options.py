@@ -1,4 +1,4 @@
-"""Extraction checks and options (spike.pdfparse, spike.glyphmaps): the checks never change the text; each option
+"""Extraction checks and options (labkit_ko.pdfparse, labkit_ko.glyphmaps): the checks never change the text; each option
 fixes one problem seen in real PDFs and leaves ordinary text alone."""
 
 import json
@@ -10,8 +10,8 @@ import pymupdf
 import pytest
 
 import synthetic
-from spike import glyphmaps, pdfparse
-from spike.pdfparse import Options
+from labkit_ko import glyphmaps, pdfparse
+from labkit_ko.pdfparse import Options
 
 WORDS = ["정책금융은", "정부의", "정책목표를", "위해", "정부재정을", "투입한다"]
 

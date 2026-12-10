@@ -1,5 +1,9 @@
 # Spike: AutoRAG parts + labkit (2026-11-28)
 
+> **Renamed 2026-12-10:** the Python package `spike` is now `labkit_ko` (`src/labkit_ko/`), and the repository is
+> `rag-labkit-ko`. This file is the spike's record and keeps the old names: read `python -m spike.X` as
+> `python -m labkit_ko.X`, and `src/spike/` as `src/labkit_ko/`.
+
 Goal: check that the parts of AutoRAG (legacy, commit `4b71027`) worth keeping fit labkit's contracts, without a
 model API. Nothing here calls a model. What was taken from AutoRAG and how it was changed: `third_party/autorag/README.md`.
 

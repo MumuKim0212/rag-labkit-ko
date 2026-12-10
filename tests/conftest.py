@@ -23,7 +23,7 @@ behaviors:
   answer_with_citation: {group: answer, statuses: [answered]}
   abstain: {group: abstain, statuses: [abstained]}
 pythonpath: [src]
-modules: [spike.system, spike.judge]
+modules: [labkit_ko.system, labkit_ko.judge]
 measures: [retrieval, citation, status]
 index_keys: [corpus, chunking, retrieval.tokenizer]
 index_dir: out/index/{index_key}/{scope}

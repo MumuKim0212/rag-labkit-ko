@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from spike import providers
-from spike.qagen import PROMPTS
+from labkit_ko import providers
+from labkit_ko.qagen import PROMPTS
 
 
 class FakeModels:
@@ -82,7 +82,7 @@ def test_questions_and_answers_come_back_as_one_string_field_like_autorags_struc
 
 @pytest.mark.parametrize("text", ['not json', '{"other": "x"}', '{"query": 3}', '{"query": ""}'])
 def test_a_reply_without_the_field_is_refused_and_still_recorded(gemini, text):
-    from spike.qagen import call
+    from labkit_ko.qagen import call
 
     complete, _ = gemini(response(text=text, prompt=20, candidates=6))
     steps: dict = {}
@@ -124,7 +124,7 @@ def test_the_adapter_reports_its_settings_for_the_draft_summary(gemini):
 
 
 def test_a_refused_reply_is_still_recorded_because_it_was_billed(gemini):
-    from spike.qagen import call
+    from labkit_ko.qagen import call
 
     complete, _ = gemini(response(version="gemini-3.8-flash", prompt=30, candidates=4))
     steps: dict = {}

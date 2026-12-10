@@ -17,7 +17,7 @@ provider reports. Every call is recorded with labkit.cost.record_call (node `qag
 
 A draft is not a golden item. It has no `split`, so labkit refuses it if it is listed in `golden.files`. A person
 picks the verbatim `evidence` from `evidence_candidate`, checks the answer against the page, sets `split`, and adds
-the unanswerable questions; spike.qafilter sorts drafts for that review without dropping any. Then
+the unanswerable questions; labkit_ko.qafilter sorts drafts for that review without dropping any. Then
 `labkit golden-check`.
 
 Text from the corpus goes into the prompt between <|text_start|> and <|text_end|> (AutoRAG does this for answers only;

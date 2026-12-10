@@ -8,7 +8,7 @@ them back into text, per font. A font is matched by name: a key matches when it 
 
 Built-in maps hold only what was checked against page images (2026-12, the sample task's 23 PDFs,
 report/extraction_check in that task): nothing is guessed from a code chart. A code point that no map holds stays
-as it is and is counted by `spike.pdfparse`, so a missing entry is seen, not lost. Fonts that are specific to one
+as it is and is counted by `labkit_ko.pdfparse`, so a missing entry is seen, not lost. Fonts that are specific to one
 document (embedded names such as `TT58742o00`) go into a JSON file for that corpus instead:
 
     {"note": "why", "fonts": {"TT58742o00": {"F09E": "·"}, "HCRDotum": {"F000": ""}}}

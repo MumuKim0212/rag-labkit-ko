@@ -5,8 +5,8 @@ import re
 
 import pytest
 
-from spike import qafilter
-from spike.qagen import PROMPTS, Reply
+from labkit_ko import qafilter
+from labkit_ko.qagen import PROMPTS, Reply
 
 
 def drafts(n: int) -> list[dict]:

@@ -12,5 +12,5 @@ models:
   example-judge-model:  {input: 0.00, output: 0.00}
   example-embedding:    {input: 0.00}
   # Gemini 3.5 Flash-Lite, stable; output includes thinking tokens; no price change announced on 2026-12-01.
-  # Golden-set drafting only (spike.drafting); thinking pinned to minimal in spike/providers.py.
+  # Golden-set drafting only (labkit_ko.drafting); thinking pinned to minimal in labkit_ko/providers.py.
   gemini-3.5-flash-lite: {input: 0.30, output: 2.50}

@@ -12,10 +12,10 @@ import pytest
 from labkit.config import load_config
 from labkit.contract import check_result, plain
 from labkit.golden_check import run_check
-from spike import index
-from spike.system import KiwiBM25
+from labkit_ko import index
+from labkit_ko.system import KiwiBM25
 
-SRC = Path(__file__).resolve().parents[1] / "src"  # the temporary project has no src/; labkit imports spike from here
+SRC = Path(__file__).resolve().parents[1] / "src"  # the temporary project has no src/; labkit imports labkit_ko from here
 
 
 def baseline(project):
@@ -25,7 +25,7 @@ def baseline(project):
 def test_not_ready_until_the_index_is_built(project):
     cfg = baseline(project)
     ok, why = KiwiBM25(cfg).ready()
-    assert not ok and "spike.index" in why
+    assert not ok and "labkit_ko.index" in why
     index.build(cfg)
     assert KiwiBM25(cfg).ready() == (True, "")
 
@@ -163,7 +163,7 @@ def test_units_carry_their_bm25_score_best_first(project):
 
 
 def test_a_scope_other_than_default_is_refused(project):
-    # The spike indexes the whole corpus as one scope; a folder named after another scope would hold the same.
+    # kiwi-bm25 indexes the whole corpus as one scope; a folder named after another scope would hold the same.
     cfg = baseline(project)
     with pytest.raises(ValueError, match="scope"):
         index.build(cfg, scope="contracts")

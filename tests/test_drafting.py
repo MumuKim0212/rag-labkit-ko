@@ -8,8 +8,8 @@ import pytest
 from conftest import read_jsonl
 
 from labkit.cost import load_prices, totals
-from spike import drafting, providers
-from spike.qagen import Reply
+from labkit_ko import drafting, providers
+from labkit_ko.qagen import Reply
 
 
 def write_pricing(project, models: dict) -> str:

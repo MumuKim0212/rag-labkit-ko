@@ -1,6 +1,6 @@
 """PDF -> page texts, written as the JSONL labkit reads for `golden.pages` and the index reads as its corpus.
 
-    python -m spike.pdfparse corpus/raw corpus/pages.jsonl [--respace [EM]] [--glyph-map [FILE]] [--tables]
+    python -m labkit_ko.pdfparse corpus/raw corpus/pages.jsonl [--respace [EM]] [--glyph-map [FILE]] [--tables]
 
 One line per page: {"file": <NFC basename>, "page": <1-based page number>, "text": "<NFC text>"}.
 
@@ -22,14 +22,14 @@ Checks, always run, printed per file (`folder_report`), never changing the text:
 - Korean lines without a space: lines of 12+ Hangul with no space. A PDF can place words by position only, with
   no space characters (seen: an imposition tool's output, 40% of lines), and MuPDF does not always infer them.
   Above 10% of a file's Korean lines the report says to try `--respace`;
-- private-use characters left in the text, per font (see spike.glyphmaps). Any left are reported with the font,
+- private-use characters left in the text, per font (see labkit_ko.glyphmaps). Any left are reported with the font,
   so a map can be added.
 
 Options, all off by default, because each changes pages.jsonl and so every index and comparison made from it;
 decide them in workflow step 1 from the checks above and record the choice (the run writes <out>.meta.json):
 - `--respace [EM]`: insert a space between two glyphs on a line when the gap is more than EM (default 0.2) times
   the font size and neither side is already a space. Text with real spaces has gaps near 0 and does not change.
-- `--glyph-map [FILE]`: replace private-use characters by font, with the built-in maps (spike.glyphmaps) plus
+- `--glyph-map [FILE]`: replace private-use characters by font, with the built-in maps (labkit_ko.glyphmaps) plus
   FILE's (JSON) for fonts specific to one corpus.
 - `--tables`: tables found by PyMuPDF's `find_tables` replace their text blocks with a Markdown table at the place
   of the table's first block, so a cell keeps its row and column and an empty cell stays empty. Check the result
@@ -236,7 +236,7 @@ def folder_report(folder: Path, pages: list[dict], stats: dict | None = None) ->
             if s["private_use_left"]:
                 fonts = ", ".join(f"{f} {n}" for f, n in s["private_use_left"].most_common())
                 lines.append(f"  WARNING {name}: private-use characters left ({fonts}): add a glyph map for the "
-                             "font (spike.glyphmaps, --glyph-map FILE)")
+                             "font (labkit_ko.glyphmaps, --glyph-map FILE)")
             done = [f"{s['spaces_added']} spaces added" if s["spaces_added"] else "",
                     f"{s['glyphs_mapped']} glyphs mapped" if s["glyphs_mapped"] else "",
                     f"{s['tables']} tables on pages {s['table_pages']}" if s["tables"] else ""]
@@ -279,7 +279,7 @@ def options_from_args(args: argparse.Namespace) -> Options:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="python -m spike.pdfparse")
+    parser = argparse.ArgumentParser(prog="python -m labkit_ko.pdfparse")
     parser.add_argument("folder")
     parser.add_argument("out")
     parser.add_argument("--respace", nargs="?", type=float, const=RESPACE_EM, default=None, metavar="EM",
@@ -300,5 +300,5 @@ def main(argv: list[str]) -> int:
     return 0
 
 
-if __name__ == "__main__":  # python -m spike.pdfparse corpus/raw corpus/pages.jsonl
+if __name__ == "__main__":  # python -m labkit_ko.pdfparse corpus/raw corpus/pages.jsonl
     sys.exit(main(sys.argv[1:]))

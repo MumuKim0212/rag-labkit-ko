@@ -10,9 +10,9 @@ import pytest
 import synthetic
 from conftest import read_jsonl
 
-from spike.chunking import chunk_pages
-from spike.pdfparse import parse_folder, parse_pdf
-from spike.tokenizers import _kiwi, get_tokenizer, tokenize_ko_kiwi, tokenize_space
+from labkit_ko.chunking import chunk_pages
+from labkit_ko.pdfparse import parse_folder, parse_pdf
+from labkit_ko.tokenizers import _kiwi, get_tokenizer, tokenize_ko_kiwi, tokenize_space
 
 DATA = Path(__file__).parent / "data"
 
@@ -110,7 +110,7 @@ def test_pdfs_in_subfolders_are_read_and_a_repeated_file_name_is_refused(tmp_pat
 
 
 def test_the_report_names_empty_pages_per_file_and_files_that_were_skipped(tmp_path, synthetic_raw):
-    from spike.pdfparse import folder_report
+    from labkit_ko.pdfparse import folder_report
 
     shutil.copy(synthetic_raw / "취업규칙.pdf", tmp_path / "취업규칙.pdf")
     (tmp_path / "메모.docx").write_bytes(b"not a pdf")
@@ -141,7 +141,7 @@ THREADS_MAKE_KIWI = """
 import sys
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, sys.argv[1])
-import spike.tokenizers as tk
+import labkit_ko.tokenizers as tk
 with ThreadPoolExecutor(4) as pool:
     made = list(pool.map(lambda _: tk._kiwi(), range(4)))
 print(len({id(m) for m in made}))

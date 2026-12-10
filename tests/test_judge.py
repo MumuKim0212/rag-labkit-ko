@@ -9,8 +9,8 @@ import pytest
 from conftest import read_jsonl
 
 from labkit.judges import judge_for
-from spike import judge, providers
-from spike.qagen import Reply
+from labkit_ko import judge, providers
+from labkit_ko.qagen import Reply
 
 REPO = Path(__file__).resolve().parents[1]
 CFG = {"judge": {"name": "rubric-v1", "provider": "scripted", "model": "judge-model", "prompt": "prompts/judge_v1.md"},

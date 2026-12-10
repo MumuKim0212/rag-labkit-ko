@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from spike import fusion
+from labkit_ko import fusion
 
 REF = json.loads((Path(__file__).parent / "data" / "autorag_fusion_reference.json").read_text(encoding="utf-8"))
 DEGENERATE = ("equal_lexical", "zero_lexical", "single_lexical")

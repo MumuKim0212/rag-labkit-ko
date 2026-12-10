@@ -1,8 +1,8 @@
 """Build and load the BM25 index, in the folder labkit names by the config's index key, and refuse a stale one.
 
-    python -m spike.index --config configs/baseline.yaml
+    python -m labkit_ko.index --config configs/baseline.yaml
 
-The folder is `index_dir` of labkit.yaml with {index_key} filled in (scope `default`: the spike indexes the whole
+The folder is `index_dir` of labkit.yaml with {index_key} filled in (scope `default`: this system indexes the whole
 corpus as one scope and refuses any other). A config that changes the corpus path, the chunking or the tokenizer
 (the `index_keys` of labkit.yaml) gets a new folder. AutoRAG keeps one `resources/bm25_<tokenizer>.pkl` per project,
 shared by every trial and updated in place, which kept stale chunks from an earlier corpus; here a folder is written
@@ -39,7 +39,7 @@ TOKENIZER_PACKAGES = {"ko_kiwi": ("kiwipiepy", "kiwipiepy-model"), "space": ()}
 
 def check_scope(scope: str) -> None:
     if scope != SCOPE:
-        raise ValueError(f"scope {scope!r}: the spike indexes the whole corpus as the one scope {SCOPE!r}; per-scope "
+        raise ValueError(f"scope {scope!r}: this system indexes the whole corpus as the one scope {SCOPE!r}; per-scope "
                          "corpora are not built yet")
 
 
@@ -60,7 +60,7 @@ def index_folder(cfg: dict, scope: str = SCOPE, root: Path | None = None) -> Pat
     project = load_project(root)
     pattern = project.get("index_dir")
     if not pattern:
-        raise ValueError("labkit.yaml has no index_dir; the spike stores its index there")
+        raise ValueError("labkit.yaml has no index_dir; labkit_ko stores its index there")
     return root / pattern.format(index_key=index_key(cfg, project), scope=scope)
 
 
@@ -84,7 +84,7 @@ def verify(folder: Path, cfg: dict, root: Path | None = None) -> list[str]:
     """Why the index in `folder` does not match this config and its inputs (empty: it matches)."""
     build_file = folder / "build.json"
     if not build_file.exists():
-        return [f"no index at {folder}: run python -m spike.index --config <this config>"]
+        return [f"no index at {folder}: run python -m labkit_ko.index --config <this config>"]
     record = json.loads(build_file.read_text(encoding="utf-8"))
     if "chunker_version" not in record:
         return [f"{folder} has no build record (built before the index recorded its inputs): delete it and build again"]
@@ -131,7 +131,7 @@ def load(folder: Path) -> tuple[list[dict], list[list[str]], dict]:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="python -m spike.index")
+    parser = argparse.ArgumentParser(prog="python -m labkit_ko.index")
     parser.add_argument("--config", required=True)
     args = parser.parse_args(argv)
     cfg = load_config(args.config)

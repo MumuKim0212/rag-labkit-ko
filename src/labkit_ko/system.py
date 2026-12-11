@@ -18,7 +18,9 @@ Ties keep corpus order (a stable sort), so two runs return the same list. Only s
 Retrieval method (`retrieval.method`, default `bm25`):
 - `bm25`: the ranking above.
 - `hybrid`: BM25 and dense retrieval fused by reciprocal rank fusion (labkit_ko.fusion.rrf_pure, `retrieval.rrf_k`,
-  default 60). The question is embedded once (config `embedding: {provider, model, dims}`, role `query`,
+  default 60; `retrieval.dense_weight`, default 1, multiplies the dense list's share, 1 / (rank + rrf_k), while BM25's
+  stays 1: plain RRF unless set; a value above 1 lets a chunk only dense found outrank chunks both lists found;
+  setting it with `bm25` is an error, since it would do nothing). The question is embedded once (config `embedding: {provider, model, dims}`, role `query`,
   labkit_ko.embeddings), recorded in `steps["calls"]` (node `retrieve.embed`, kind `embedding`), and scored against
   the index's vectors.npy by dot product (the vectors have unit length). Each list keeps its top `retrieval.pool`
   (BM25 still drops score-0 chunks; dense keeps its top `pool`, ties in corpus order); the fused list is cut to
@@ -41,6 +43,7 @@ Answer step (`run`), one model call:
 """
 
 import json
+import math
 import threading
 import time
 
@@ -125,6 +128,13 @@ class KiwiBM25:
                 raise ValueError("retrieval.method hybrid needs an `embedding: {provider, model, dims}` section")
             self.embed = get_embedder(emb["provider"], emb["model"], emb["dims"])
             self.rrf_k = cfg["retrieval"].get("rrf_k", DEFAULT_RRF_K)
+        dense_weight = cfg["retrieval"].get("dense_weight")
+        if dense_weight is not None and self.method != "hybrid":
+            raise ValueError(f"retrieval.dense_weight only applies to method hybrid, not {self.method!r}")
+        if dense_weight is not None and (isinstance(dense_weight, bool) or not isinstance(dense_weight, (int, float))
+                                         or not math.isfinite(dense_weight) or dense_weight <= 0):
+            raise ValueError(f"retrieval.dense_weight must be a finite number above 0, got {dense_weight!r}")
+        self.dense_weight = float(dense_weight) if dense_weight is not None else 1.0
         self._scopes: dict[str, tuple] = {}
         self._lock = threading.Lock()
         self._prompt: tuple[str, str] | None = None
@@ -194,7 +204,7 @@ class KiwiBM25:
         ids = [[chunks[i]["chunk_id"] for i, _ in lexical], [chunks[i]["chunk_id"] for i, _ in dense]]
         steps["lists"] = {"bm25": ids[0], "dense": ids[1]}
         fused_ids, fused_scores = rrf_pure(ids, [[s for _, s in lexical], [s for _, s in dense]], self.rrf_k,
-                                           self.pool_k)
+                                           self.pool_k, weights=[1.0, self.dense_weight])
         by_id = {c["chunk_id"]: c for c in chunks}
         return [{**by_id[i], "score": float(s)} for i, s in zip(fused_ids, fused_scores)], key
 

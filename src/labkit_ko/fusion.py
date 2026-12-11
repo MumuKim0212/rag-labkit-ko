@@ -108,19 +108,29 @@ def _top(fused: dict[str, float], top_k: int) -> tuple[list[str], list[float]]:
     return order[:top_k], [fused[i] for i in order[:top_k]]
 
 
-def rrf_pure(ids: list[list[str]], scores: list[list[float]], rrf_k: int, top_k: int) -> tuple[list[str], list[float]]:
-    """Reciprocal rank fusion: each list adds 1 / (rank + rrf_k) to each id it returned."""
+def rrf_pure(ids: list[list[str]], scores: list[list[float]], rrf_k: int, top_k: int,
+             weights: list[float] | None = None) -> tuple[list[str], list[float]]:
+    """Reciprocal rank fusion: each list adds weight / (rank + rrf_k) to each id it returned. `weights` (one positive
+    number per list) defaults to 1 for every list, which is plain RRF and gives the same floats as before weights
+    existed (1.0 / x == 1 / x)."""
     if len(ids) != len(scores):
         raise ValueError(f"{len(ids)} id lists but {len(scores)} score lists (length differs)")
     if len(ids) < 2:
         raise ValueError("RRF needs at least two lists to fuse")
     if rrf_k < 1 or top_k < 1:
         raise ValueError(f"rrf_k and top_k must be at least 1, got rrf_k={rrf_k}, top_k={top_k}")
+    if weights is None:
+        weights = [1.0] * len(ids)
+    if len(weights) != len(ids):
+        raise ValueError(f"{len(ids)} lists but {len(weights)} weights (length differs)")
+    if not all(isinstance(w, (int, float)) and not isinstance(w, bool) and math.isfinite(w) and w > 0
+               for w in weights):
+        raise ValueError(f"weights must be finite numbers above 0, got {weights}")
     checked = [_check_list(i, s, f"list {n}") for n, (i, s) in enumerate(zip(ids, scores))]
     fused = {i: 0.0 for i in _union(ids)}
-    for one_ids, one_scores in zip(ids, checked):
+    for one_ids, one_scores, weight in zip(ids, checked, weights):
         for i, rank in zip(one_ids, _ranks(one_scores)):
-            fused[i] += 1 / (rank + rrf_k)
+            fused[i] += weight / (rank + rrf_k)
     return _top(fused, top_k)
 
 

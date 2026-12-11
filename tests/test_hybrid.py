@@ -90,6 +90,31 @@ def test_hybrid_needs_an_embedding_section_and_a_known_method(project):
         KiwiBM25({**cfg, "retrieval": {**cfg["retrieval"], "method": "dense"}})
 
 
+def test_dense_weight_reorders_hybrid_only_and_is_refused_where_it_would_do_nothing(project):
+    cfg, hybrid = configs(project)
+    index.build(cfg)
+    index.build(hybrid)
+    q = "출장 영수증은 언제까지 제출해야 하나요?"
+    plain = KiwiBM25(hybrid).retrieve(q, "default")
+    assert KiwiBM25({**hybrid, "retrieval": {**hybrid["retrieval"], "dense_weight": 1}}).retrieve(q, "default") == plain
+    plain_steps, heavy_steps = {"calls": []}, {"calls": []}
+    KiwiBM25(hybrid).retrieve(q, "default", plain_steps)
+    KiwiBM25({**hybrid, "retrieval": {**hybrid["retrieval"], "dense_weight": 3}}).retrieve(q, "default", heavy_steps)
+    assert heavy_steps["lists"] == plain_steps["lists"]  # the weight changes the fusion, not the two lists
+    plain_ids = [u["chunk_id"] for u in plain_steps["pool"]]
+    heavy_ids = [u["chunk_id"] for u in heavy_steps["pool"]]
+    assert heavy_ids != plain_ids
+    top_dense = plain_steps["lists"]["dense"][0]
+    assert heavy_ids.index(top_dense) <= plain_ids.index(top_dense)  # dense's first choice never moves down
+    same = {**hybrid, "retrieval": {**hybrid["retrieval"], "dense_weight": 2}}
+    assert index.index_folder(same, "default") == index.index_folder(hybrid, "default")  # not an index setting
+    with pytest.raises(ValueError, match="dense_weight"):
+        KiwiBM25({**cfg, "retrieval": {**cfg["retrieval"], "dense_weight": 2}})
+    for bad in (0, -1, "2", True):
+        with pytest.raises(ValueError, match="dense_weight"):
+            KiwiBM25({**hybrid, "retrieval": {**hybrid["retrieval"], "dense_weight": bad}})
+
+
 def test_gemini_embedding_2_prefixes_and_refusals():
     assert gemini_text("노란 과일은?", "query") == "task: search result | query: 노란 과일은?"
     assert gemini_text("본문", "document", "약관") == "title: 약관 | text: 본문"

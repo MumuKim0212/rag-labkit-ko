@@ -119,6 +119,20 @@ def test_equal_fused_scores_keep_the_order_ids_first_appeared_in():
     assert ids == ["p", "q", "r", "s"]
 
 
+def test_weighted_rrf_scales_each_list_and_default_weights_are_plain_rrf():
+    ids, scores = [["a", "b"], ["c", "a"]], [[2.0, 1.0], [2.0, 1.0]]
+    assert fusion.rrf_pure(ids, scores, 60, 3, weights=[1, 1]) == fusion.rrf_pure(ids, scores, 60, 3)
+    out, fused = fusion.rrf_pure(ids, scores, 60, 3, weights=[1.0, 2.0])
+    got = dict(zip(out, fused))
+    assert got["a"] == pytest.approx(1 / 61 + 2 / 62)
+    assert got["c"] == pytest.approx(2 / 61)  # only the second list found c: its rank-1 share doubles
+    assert got["b"] == pytest.approx(1 / 62)
+    plain_order, _ = fusion.rrf_pure([["x", "y"], ["z"]], [[2.0, 1.0], [1.0]], 60, 3)
+    assert plain_order.index("x") < plain_order.index("z")  # tie at 1/61 keeps first appearance
+    weighted_order, _ = fusion.rrf_pure([["x", "y"], ["z"]], [[2.0, 1.0], [1.0]], 60, 3, weights=[1.0, 2.0])
+    assert weighted_order[0] == "z"
+
+
 def test_top_k_cuts_after_fusing():
     ids, scores = fusion.rrf_pure([["a", "b", "c"], ["c", "b", "a"]], [[3, 2, 1], [3, 2, 1]], 60, 2)
     assert len(ids) == 2 == len(scores)
@@ -133,6 +147,11 @@ def test_top_k_cuts_after_fusing():
     ({"ids": [["a"]], "scores": [[1]]}, "two"),
     ({"rrf_k": 0}, "rrf_k"),
     ({"top_k": 0}, "top_k"),
+    ({"weights": [1.0]}, "weights"),
+    ({"weights": [1.0, 0.0]}, "weights"),
+    ({"weights": [1.0, -2.0]}, "weights"),
+    ({"weights": [1.0, math.nan]}, "weights"),
+    ({"weights": [1.0, True]}, "weights"),
 ])
 def test_rrf_refuses(kwargs, match):
     args = {"ids": [["a"], ["b"]], "scores": [[1.0], [1.0]], "rrf_k": 60, "top_k": 2, **kwargs}

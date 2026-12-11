@@ -6,10 +6,10 @@
 # repository is private: pip needs git access to it. [env] adds python-dotenv, which reads this project's .env.
 rag-labkit[env] @ git+https://github.com/MumuKim0212/rag-labkit.git@v0.1.9
 
-# The spike's own code (src/spike). kiwipiepy-model is listed by itself: a new model release can split words
+# This project's own code (src/labkit_ko). kiwipiepy-model is listed by itself: a new model release can split words
 # differently with the same kiwipiepy, and the index's build.json checks both.
 kiwipiepy==0.25.1
 kiwipiepy-model==0.25.0
 pymupdf==2.2
 rank-bm25==0.2.2
-google-genai==3.6.1          # labkit_ko/providers.py `gemini` (golden-set drafting)
+google-genai==3.6.1          # labkit_ko/providers.py and embeddings.py `gemini` (answers, judge, drafts, embeddings)

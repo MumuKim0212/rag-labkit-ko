@@ -25,7 +25,7 @@ behaviors:
 pythonpath: [src]
 modules: [labkit_ko.system, labkit_ko.judge]
 measures: [retrieval, citation, status]
-index_keys: [corpus, chunking, retrieval.tokenizer]
+index_keys: [corpus, chunking, retrieval.tokenizer, embedding]
 index_dir: out/index/{index_key}/{scope}
 main_branch: main
 """

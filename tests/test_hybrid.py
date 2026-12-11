@@ -1,0 +1,104 @@
+"""`retrieval.method: hybrid` (BM25 + dense, RRF) with the fake embedder, in a temporary project (conftest.py)."""
+
+import json
+
+import numpy as np
+import pytest
+
+from labkit.config import load_config
+from labkit.contract import check_result, plain
+from labkit_ko import index
+from labkit_ko.embeddings import gemini_text, get_embedder, make_fake
+from labkit_ko.system import KiwiBM25
+
+
+def configs(project):
+    cfg = load_config(project / "configs" / "baseline.yaml")
+    hybrid = {**cfg, "retrieval": {**cfg["retrieval"], "method": "hybrid"},
+              "embedding": {"provider": "fake", "model": "fake-embedding", "dims": 64}}
+    return cfg, hybrid
+
+
+def test_hybrid_gets_its_own_folder_and_bm25_keeps_its_key(project):
+    cfg, hybrid = configs(project)
+    assert index.index_folder(hybrid, "default") != index.index_folder(cfg, "default")
+    other_dims = {**hybrid, "embedding": {**hybrid["embedding"], "dims": 32}}
+    assert index.index_folder(other_dims, "default") != index.index_folder(hybrid, "default")
+    same = {**hybrid, "retrieval": {**hybrid["retrieval"], "k": 2, "rrf_k": 10}}  # not index settings
+    assert index.index_folder(same, "default") == index.index_folder(hybrid, "default")
+
+
+def test_build_writes_one_unit_vector_per_chunk_and_records_the_calls(project):
+    _, hybrid = configs(project)
+    folder = index.build(hybrid)
+    chunks, _, record = index.load(folder)
+    vectors = index.load_vectors(folder, len(chunks))
+    assert vectors.shape == (len(chunks), 64)
+    assert np.allclose(np.linalg.norm(vectors, axis=1), 1.0, atol=1e-5)
+    assert len(record["calls"]) == len(chunks)
+    assert {c["kind"] for c in record["calls"]} == {"embedding"} and record["calls"][0]["node"] == "index.embed"
+    assert record["embedding"] == {"provider": "fake", "model": "fake-embedding", "dims": 64,
+                                   "document_title": "file name without extension"}
+    # row i is chunk i embedded as a document titled by its file name
+    embed = make_fake("fake-embedding", 64)
+    expected = embed(chunks[3]["content"], "document", index.document_title(chunks[3])).vector
+    assert np.allclose(vectors[3], expected, atol=1e-6)
+
+
+def test_hybrid_context_passes_the_contract_and_records_the_query_embedding(project):
+    _, hybrid = configs(project)
+    index.build(hybrid)
+    system = KiwiBM25(hybrid)
+    assert system.ready() == (True, "")
+    steps = {"calls": []}
+    units = system.retrieve("비밀번호는 최소 몇 자여야 하나요?", "default", steps)
+    result = plain({"status": "retrieval_only", "context": units, "steps": steps,
+                    "searches": [{"query": "q", "chunk_ids": [u["chunk_id"] for u in units]}]})
+    assert check_result(result) is None
+    assert len(units) == hybrid["retrieval"]["k"] and len(steps["pool"]) == hybrid["retrieval"]["pool"]
+    assert [c["kind"] for c in steps["calls"]] == ["embedding"] and steps["calls"][0]["node"] == "retrieve.embed"
+    assert set(steps["lists"]) == {"bm25", "dense"} and len(steps["lists"]["dense"]) == hybrid["retrieval"]["pool"]
+    scores = [u["score"] for u in steps["pool"]]
+    assert scores == sorted(scores, reverse=True)
+    assert units[0]["source"] == "보안정책.pdf"  # found by both lists
+
+
+def test_hybrid_ranks_the_same_twice_and_answers_a_question_bm25_cannot(project):
+    cfg, hybrid = configs(project)
+    index.build(cfg)
+    index.build(hybrid)
+    q = "출장 영수증은 언제까지 제출해야 하나요?"
+    assert KiwiBM25(hybrid).retrieve(q, "default") == KiwiBM25(hybrid).retrieve(q, "default")
+    nothing_shared = "zzqx"
+    assert KiwiBM25(cfg).retrieve(nothing_shared, "default") == []
+    assert len(KiwiBM25(hybrid).retrieve(nothing_shared, "default")) == hybrid["retrieval"]["k"]
+
+
+def test_a_hybrid_index_without_vectors_is_not_ready(project):
+    _, hybrid = configs(project)
+    folder = index.build(hybrid)
+    (folder / "vectors.npy").unlink()
+    ok, why = KiwiBM25(hybrid).ready()
+    assert not ok and "vectors.npy" in why
+
+
+def test_hybrid_needs_an_embedding_section_and_a_known_method(project):
+    cfg, _ = configs(project)
+    with pytest.raises(ValueError, match="embedding"):
+        KiwiBM25({**cfg, "retrieval": {**cfg["retrieval"], "method": "hybrid"}})
+    with pytest.raises(ValueError, match="method"):
+        KiwiBM25({**cfg, "retrieval": {**cfg["retrieval"], "method": "dense"}})
+
+
+def test_gemini_embedding_2_prefixes_and_refusals():
+    assert gemini_text("노란 과일은?", "query") == "task: search result | query: 노란 과일은?"
+    assert gemini_text("본문", "document", "약관") == "title: 약관 | text: 본문"
+    assert gemini_text("본문", "document") == "title: none | text: 본문"
+    with pytest.raises(ValueError, match="role"):
+        gemini_text("본문", "passage")
+    with pytest.raises(ValueError, match="not supported"):
+        get_embedder("gemini", "gemini-embedding-001", 768)
+    with pytest.raises(ValueError, match="128..3072"):
+        get_embedder("gemini", "gemini-embedding-2", 4096)
+    with pytest.raises(ValueError, match="dims"):
+        get_embedder("fake", "fake-embedding", 0)

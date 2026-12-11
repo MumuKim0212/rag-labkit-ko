@@ -15,6 +15,17 @@ What labkit receives per question (labkit.systems):
 answer prompt file when it exists: a stale index or a broken prompt stops the batch before the first question.
 Ties keep corpus order (a stable sort), so two runs return the same list. Only scope `default` exists.
 
+Retrieval method (`retrieval.method`, default `bm25`):
+- `bm25`: the ranking above.
+- `hybrid`: BM25 and dense retrieval fused by reciprocal rank fusion (labkit_ko.fusion.rrf_pure, `retrieval.rrf_k`,
+  default 60). The question is embedded once (config `embedding: {provider, model, dims}`, role `query`,
+  labkit_ko.embeddings), recorded in `steps["calls"]` (node `retrieve.embed`, kind `embedding`), and scored against
+  the index's vectors.npy by dot product (the vectors have unit length). Each list keeps its top `retrieval.pool`
+  (BM25 still drops score-0 chunks; dense keeps its top `pool`, ties in corpus order); the fused list is cut to
+  `pool` for `steps["pool"]` and to `k` for the context, with the fused score as `score`. `steps["lists"]` keeps both
+  input lists' chunk ids in rank order, to see which list found a chunk. A question no chunk shares a token with
+  still gets a dense context.
+
 Answer step (`run`), one model call:
 - config `answer: {provider: gemini, model: ..., prompt: prompts/answer_v1.md, temperature: 0}`; the prompt file
   follows labkit_ko.promptfile, with placeholders {question} and {context};
@@ -33,13 +44,17 @@ import json
 import threading
 import time
 
+import numpy as np
 from rank_bm25 import BM25Okapi
 
+from labkit.cost import record_call
 from labkit.paths import project_root
 from labkit.systems import register_system
 
 from . import promptfile
-from .index import SCOPE, check_scope, index_folder, load, verify
+from .embeddings import get_embedder
+from .fusion import rrf_pure
+from .index import SCOPE, check_scope, embedding_settings, index_folder, load, load_vectors, verify
 from .providers import get_provider, register_json_prompt
 from .qagen import UnusableReply, call
 from .tokenizers import get_tokenizer
@@ -50,6 +65,8 @@ ANSWER_SCHEMA = {"type": "object",
                                 "sources": {"type": "array", "items": {"type": "integer"}}},
                  "required": ["answerable", "answer", "sources"]}
 NO_CONTEXT = "제공된 문서에서 관련 내용을 찾지 못했습니다."
+METHODS = ("bm25", "hybrid")
+DEFAULT_RRF_K = 60
 
 
 class StaleIndex(RuntimeError):
@@ -98,7 +115,17 @@ class KiwiBM25:
         self.k = cfg["retrieval"]["k"]
         self.pool_k = max(cfg["retrieval"].get("pool", self.k), self.k)
         self.tokenize = get_tokenizer(cfg["retrieval"]["tokenizer"])
-        self._scopes: dict[str, tuple[list[dict], BM25Okapi, str]] = {}
+        self.method = cfg["retrieval"].get("method", "bm25")
+        if self.method not in METHODS:
+            raise ValueError(f"retrieval.method must be one of {METHODS}, got {self.method!r}")
+        self.embed = None
+        if self.method == "hybrid":
+            emb = embedding_settings(cfg)
+            if not emb:
+                raise ValueError("retrieval.method hybrid needs an `embedding: {provider, model, dims}` section")
+            self.embed = get_embedder(emb["provider"], emb["model"], emb["dims"])
+            self.rrf_k = cfg["retrieval"].get("rrf_k", DEFAULT_RRF_K)
+        self._scopes: dict[str, tuple] = {}
         self._lock = threading.Lock()
         self._prompt: tuple[str, str] | None = None
         self._complete = None
@@ -112,7 +139,8 @@ class KiwiBM25:
                 if problems:
                     raise StaleIndex("; ".join(problems))
                 chunks, tokens, record = load(folder)
-                self._scopes[scope] = (chunks, BM25Okapi(tokens), record["index_key"])
+                vectors = load_vectors(folder, len(chunks)) if self.method == "hybrid" else None
+                self._scopes[scope] = (chunks, BM25Okapi(tokens), record["index_key"], vectors)
             return self._scopes[scope]
 
     def _answer_setup(self):
@@ -144,15 +172,35 @@ class KiwiBM25:
         self.tokenize(["warm up"])
         return True, ""
 
-    def _ranked(self, question: str, scope: str) -> tuple[list[dict], str]:
-        chunks, bm25, key = self._scope(scope)
+    def _bm25(self, question: str, chunks: list[dict], bm25: BM25Okapi) -> list[tuple[int, float]]:
         scores = bm25.get_scores(self.tokenize([question])[0])
         order = sorted(range(len(chunks)), key=lambda i: -scores[i])  # stable: ties keep corpus order
-        hits = [{**chunks[i], "score": float(scores[i])} for i in order[: self.pool_k] if scores[i] > 0]
-        return hits, key
+        return [(i, float(scores[i])) for i in order[: self.pool_k] if scores[i] > 0]
+
+    def _dense(self, question: str, vectors: np.ndarray, steps: dict) -> list[tuple[int, float]]:
+        reply = self.embed(question, "query")
+        record_call(steps, node="retrieve.embed", model=reply.model, kind="embedding",
+                    input_tokens=reply.input_tokens, seconds=reply.seconds)
+        scores = vectors @ np.asarray(reply.vector, dtype=np.float32)
+        order = np.argsort(-scores, kind="stable")[: self.pool_k]  # stable: ties keep corpus order
+        return [(int(i), float(scores[i])) for i in order]
+
+    def _ranked(self, question: str, scope: str, steps: dict) -> tuple[list[dict], str]:
+        chunks, bm25, key, vectors = self._scope(scope)
+        lexical = self._bm25(question, chunks, bm25)
+        if self.method == "bm25":
+            return [{**chunks[i], "score": s} for i, s in lexical], key
+        dense = self._dense(question, vectors, steps)
+        ids = [[chunks[i]["chunk_id"] for i, _ in lexical], [chunks[i]["chunk_id"] for i, _ in dense]]
+        steps["lists"] = {"bm25": ids[0], "dense": ids[1]}
+        fused_ids, fused_scores = rrf_pure(ids, [[s for _, s in lexical], [s for _, s in dense]], self.rrf_k,
+                                           self.pool_k)
+        by_id = {c["chunk_id"]: c for c in chunks}
+        return [{**by_id[i], "score": float(s)} for i, s in zip(fused_ids, fused_scores)], key
 
     def retrieve(self, question: str, scope: str, steps: dict | None = None) -> list[dict]:
-        pool, key = self._ranked(question, scope)
+        own = steps if steps is not None else {"calls": []}
+        pool, key = self._ranked(question, scope, own)
         if steps is not None:
             steps["pool"] = pool
             steps["index_key"] = key

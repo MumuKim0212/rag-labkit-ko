@@ -19,14 +19,27 @@ Pages can be left out of the index by rule (`corpus.exclude`, labkit_ko.pagefilt
 Stored as JSON, not pickle: chunks.jsonl (the units labkit receives) and tokens.json (one token list per chunk).
 build.json is written last and also holds the build's model calls for labkit's `cost.index_build_usd` (BM25 makes
 none, so `calls` is empty).
+
+Dense vectors (config section `embedding: {provider, model, dims}`, for `retrieval.method: hybrid`): one unit-length
+vector per chunk in vectors.npy (float32, row i = chunk i, loaded with allow_pickle=False), embedded as a document
+whose title is its file name without the extension (labkit_ko.embeddings). Each embedding call is recorded in
+build.json's `calls` (kind `embedding`), so the build's cost reaches `cost.index_build_usd`. `embedding` must be one
+of labkit.yaml's `index_keys`, so another model or size gets its own folder; a config without the section keeps its
+old key and folder. A failed call is retried a few times (the API answers 503 at times); a call that still fails
+stops the build before anything is written.
 """
 
 import argparse
 import hashlib
 import json
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 from importlib import metadata
 from pathlib import Path
+
+import numpy as np
+from labkit.cost import record_call
 
 from labkit.config import load_config
 from labkit.index import index_key
@@ -35,9 +48,13 @@ from labkit.project import load_project
 
 from . import pagefilter
 from .chunking import CHUNKER_VERSION, chunk_stats
+from .embeddings import get_embedder
 from .tokenizers import get_tokenizer
 
 SCOPE = "default"
+EMBED_THREADS = 8
+EMBED_ATTEMPTS = 5
+DOCUMENT_TITLE = "file name without extension"
 TOKENIZER_PACKAGES = {"ko_kiwi": ("kiwipiepy", "kiwipiepy-model"), "ko_kiwi_content": ("kiwipiepy", "kiwipiepy-model"),
                       "space": ()}
 
@@ -83,7 +100,50 @@ def expected_record(cfg: dict, root: Path | None = None) -> dict:
             "max_chars": cfg["chunking"]["max_chars"], "chunker_version": CHUNKER_VERSION,
             "tokenizer": cfg["retrieval"]["tokenizer"],
             "tokenizer_packages": tokenizer_packages(cfg["retrieval"]["tokenizer"]),
-            **_exclude_record(cfg)}
+            **_exclude_record(cfg), **_embedding_record(cfg)}
+
+
+def embedding_settings(cfg: dict) -> dict | None:
+    emb = cfg.get("embedding")
+    if not emb:
+        return None
+    missing = [k for k in ("provider", "model", "dims") if k not in emb]
+    if missing:
+        raise ValueError(f"embedding section needs {missing}")
+    return {"provider": emb["provider"], "model": emb["model"], "dims": emb["dims"]}
+
+
+def _embedding_record(cfg: dict) -> dict:
+    """Only when the config embeds, so an index built without vectors keeps matching its record."""
+    emb = embedding_settings(cfg)
+    return {"embedding": {**emb, "document_title": DOCUMENT_TITLE}} if emb else {}
+
+
+def document_title(chunk: dict) -> str:
+    return Path(chunk["source"]).stem
+
+
+def embed_chunks(cfg: dict, chunks: list[dict]) -> tuple[np.ndarray, list[dict]]:
+    """One unit vector per chunk, in chunk order, and the recorded calls (labkit.cost.record_call)."""
+    emb = embedding_settings(cfg)
+    embed = get_embedder(emb["provider"], emb["model"], emb["dims"])
+
+    def one(chunk: dict):
+        for attempt in range(EMBED_ATTEMPTS):
+            try:
+                return embed(chunk["content"], "document", document_title(chunk))
+            except Exception:
+                if attempt == EMBED_ATTEMPTS - 1:
+                    raise
+                time.sleep(2 ** attempt)
+
+    with ThreadPoolExecutor(EMBED_THREADS) as pool:
+        replies = list(pool.map(one, chunks))
+    steps: dict = {"calls": []}
+    for reply in replies:
+        record_call(steps, node="index.embed", model=reply.model, kind="embedding", input_tokens=reply.input_tokens,
+                    seconds=reply.seconds)
+    return np.asarray([r.vector for r in replies], dtype=np.float32), steps["calls"]
 
 
 def _exclude_rules(cfg: dict) -> list[str]:
@@ -110,6 +170,8 @@ def verify(folder: Path, cfg: dict, root: Path | None = None) -> list[str]:
              if field != "pages_sha256" and record.get(field) != now]
     if diffs:
         problems.append(f"the index was built differently ({'; '.join(diffs)}): delete {folder} and build again")
+    if "embedding" in expected and not (folder / "vectors.npy").exists():
+        problems.append(f"{folder} has no vectors.npy: delete it and build again")
     if record.get("pages_sha256") != expected["pages_sha256"]:
         problems.append(f"{cfg['corpus']['pages']} changed since this index was built: write the new extraction under "
                         "a new file name and point corpus.pages at it (a file an evaluated run used is frozen), or "
@@ -137,12 +199,15 @@ def build(cfg: dict, scope: str = SCOPE, root: Path | None = None) -> Path:
     if rules:
         stats = {**stats, "excluded_pages": excluded, "n_excluded_pages": len(excluded)}
     tokens = get_tokenizer(cfg["retrieval"]["tokenizer"])([c["content"] for c in chunks])
+    vectors, calls = embed_chunks(cfg, chunks) if embedding_settings(cfg) else (None, [])
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / "chunks.jsonl").open("w", encoding="utf-8", newline="\n") as f:
         for chunk in chunks:
             f.write(json.dumps(chunk, ensure_ascii=False) + "\n")
     (folder / "tokens.json").write_text(json.dumps(tokens, ensure_ascii=False), encoding="utf-8")
-    (folder / "build.json").write_text(json.dumps({"calls": [], **record, **stats}, ensure_ascii=False, indent=1),
+    if vectors is not None:
+        np.save(folder / "vectors.npy", vectors, allow_pickle=False)
+    (folder / "build.json").write_text(json.dumps({"calls": calls, **record, **stats}, ensure_ascii=False, indent=1),
                                        encoding="utf-8")  # last: its presence means the folder is complete
     return folder
 
@@ -156,6 +221,13 @@ def load(folder: Path) -> tuple[list[dict], list[list[str]], dict]:
     return chunks, tokens, record
 
 
+def load_vectors(folder: Path, n_chunks: int) -> np.ndarray:
+    vectors = np.load(folder / "vectors.npy", allow_pickle=False)
+    if vectors.ndim != 2 or vectors.shape[0] != n_chunks:
+        raise ValueError(f"{folder}: vectors.npy has shape {vectors.shape}, expected {n_chunks} rows")
+    return vectors
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m labkit_ko.index")
     parser.add_argument("--config", required=True)
@@ -165,6 +237,9 @@ def main(argv: list[str]) -> int:
     record = json.loads((folder / "build.json").read_text(encoding="utf-8"))
     print(f"built {folder}: {record['chunks']} chunks, {record['oversize_sentences']} sentences longer than "
           f"max_chars were cut at line breaks or spaces")
+    if record["calls"]:
+        print(f"embedded {len(record['calls'])} chunks with {record['embedding']['model']} "
+              f"({sum(c['input_tokens'] for c in record['calls'])} input tokens)")
     return 0
 
 

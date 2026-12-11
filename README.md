@@ -2,12 +2,19 @@
 
 English | [한국어](docs/README.ko.md)
 
-RAG over Korean PDF documents, built as parts for [rag-labkit](https://github.com/MumuKim0212/rag-labkit) and
-run through labkit's eight-step experiment workflow: a baseline, measured noise, one change per experiment card, and
-a test split opened once at the end.
+A reference RAG system for Korean PDF documents, built to the contract of
+[rag-labkit](https://github.com/MumuKim0212/rag-labkit), and a project template to run it through labkit's
+eight-step experiment workflow: a baseline, measured noise, one change per experiment card, and a test split opened
+once at the end.
 
-The repository is a **template**: code, configs, prompts and workflow docs. A task's documents and everything made
-from them (extracted text, golden sets, results, experiment cards, filled-in records) stay local and git-ignored.
+labkit keeps experiments honest but does not build a system; this repository is the system it measures. Every call
+is costed in labkit's format, retrieval keeps its candidate pool for the proxy metrics, chunk IDs are the same on every
+run, and a stale index is refused. It is one pipeline (extraction, chunks, BM25 or hybrid retrieval, a one-call answer,
+a judge) whose parts are switched by config, not a framework for assembling arbitrary pipelines, and it needs labkit
+to run.
+
+As a template it holds code, configs, prompts and workflow docs. A task's documents and everything made from them
+(extracted text, golden sets, results, experiment cards, filled-in records) stay local and git-ignored.
 
 ## What is in it
 

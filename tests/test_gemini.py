@@ -158,3 +158,63 @@ def test_threads_that_call_at_once_share_one_client(monkeypatch):
     for t in threads:
         t.join()
     assert len(made) == 1 and len(models.requests) == 8
+
+
+class FlakyModels:
+    """Raises the given errors in order, then returns the response."""
+
+    def __init__(self, errors_first, resp):
+        self.errors, self.resp, self.calls = list(errors_first), resp, 0
+
+    def generate_content(self, model, contents, config):
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        return self.resp
+
+
+def api_error(kind, code, status):
+    from google.genai import errors
+
+    return getattr(errors, kind)(code, {"error": {"code": code, "message": "test", "status": status}})
+
+
+@pytest.fixture
+def flaky(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    waits = []
+    monkeypatch.setattr(providers, "_sleep", waits.append)
+
+    def make(errors_first, resp=None):
+        models = FlakyModels(errors_first, resp or response())
+        monkeypatch.setattr(providers, "_gemini_client", lambda: SimpleNamespace(models=models))
+        return providers.get_provider("gemini", "gemini-3.5-flash-lite"), models, waits
+    return make
+
+
+def test_a_503_or_429_is_retried_with_backoff_and_the_reply_kept(flaky):
+    http = providers._http_modules()[0]  # the HTTP library google-genai uses here
+
+    complete, models, waits = flaky([api_error("ServerError", 503, "UNAVAILABLE"),
+                                     api_error("ClientError", 429, "RESOURCE_EXHAUSTED"),
+                                     http.ConnectError("reset")])
+    reply = complete([{"role": "user", "content": "q"}], 0.0)
+    assert reply.text == "답" and models.calls == 4 and waits == [1, 2, 4]
+
+
+def test_a_bad_request_is_not_retried(flaky):
+    from google.genai import errors
+
+    complete, models, waits = flaky([api_error("ClientError", 400, "INVALID_ARGUMENT")])
+    with pytest.raises(errors.ClientError):
+        complete([{"role": "user", "content": "q"}], 0.0)
+    assert models.calls == 1 and waits == []
+
+
+def test_a_transient_error_that_lasts_raises_after_the_last_attempt(flaky):
+    from google.genai import errors
+
+    complete, models, waits = flaky([api_error("ServerError", 503, "UNAVAILABLE")] * providers.GEMINI_ATTEMPTS)
+    with pytest.raises(errors.ServerError):
+        complete([{"role": "user", "content": "q"}], 0.0)
+    assert models.calls == providers.GEMINI_ATTEMPTS and waits == [1, 2, 4, 8]

@@ -14,6 +14,11 @@
     A reply without the field is refused (and still recorded: it was billed).
   * Refused instead of kept quietly: a reply whose `model_version` is another model (Google routes some deprecated
     ids to newer models), and a reply with no text (a safety stop, a length stop), naming the finish reason.
+  * Transient API errors are retried (`with_retry`, also used by the embedding adapter): HTTP 429, 500, 502, 503,
+    504 and connection or timeout errors, up to GEMINI_ATTEMPTS calls with 1, 2, 4, 8 s between them (the API answered 503 while card 006's run 2 was graded,
+    2026-12-11, and the batch had to be rerun by hand). Any other error (a bad request, a missing key, a refused
+    reply) raises at once. A failed attempt returned no reply, so there is nothing to record or bill; `seconds` is
+    the successful call's own time.
 
 A further provider is one function registered here (WORKFLOW.md "Project facts" names the models): it sends the messages,
 reads the API key with labkit.env.require_env, and returns a Reply with the token usage the provider reported (never
@@ -114,6 +119,48 @@ def setup_env() -> None:
     setup()
 
 
+GEMINI_ATTEMPTS = 5
+TRANSIENT_HTTP = {429, 500, 502, 503, 504}
+_sleep = time.sleep  # replaced in tests
+
+
+def _transient(e: Exception) -> bool:
+    """An error worth retrying: an API error with a transient HTTP code, or a connection or timeout error."""
+    from google.genai import errors
+
+    if isinstance(e, errors.APIError):
+        return e.code in TRANSIENT_HTTP
+    transport = tuple(m.TransportError for m in _http_modules())  # connection resets, timeouts, protocol errors
+    return isinstance(e, transport + (TimeoutError, ConnectionError))
+
+
+def with_retry(call: Callable):
+    """`call()` with transient errors retried (GEMINI_ATTEMPTS calls, waits 1, 2, 4, 8 s); returns (result, seconds of
+    the successful call). The google-genai SDK retries nothing unless HttpRetryOptions is set, so this is the only
+    retry. Used by every Gemini call: answers, judge, drafts (make_gemini) and embeddings (labkit_ko.embeddings)."""
+    for attempt in range(GEMINI_ATTEMPTS):
+        start = time.perf_counter()
+        try:
+            result = call()
+            return result, time.perf_counter() - start
+        except Exception as e:
+            if attempt == GEMINI_ATTEMPTS - 1 or not _transient(e):
+                raise
+            _sleep(2 ** attempt)
+    raise AssertionError("unreachable")
+
+
+def _http_modules() -> list:
+    """The HTTP libraries google-genai may use: httpx2 in the installed version, httpx in others."""
+    found = []
+    for name in ("httpx2", "httpx"):
+        try:
+            found.append(__import__(name))
+        except ImportError:
+            pass
+    return found
+
+
 def _gemini_client():
     from google import genai
     from labkit.env import require_env
@@ -145,9 +192,7 @@ def make_gemini(model: str) -> Complete:
             system_instruction=system, temperature=temperature,
             thinking_config=types.ThinkingConfig(thinking_level=GEMINI_THINKING_LEVEL),
             response_mime_type="application/json" if schema else None, response_json_schema=schema)
-        start = time.perf_counter()
-        r = client.models.generate_content(model=model, contents=contents, config=config)
-        seconds = time.perf_counter() - start
+        r, seconds = with_retry(lambda: client.models.generate_content(model=model, contents=contents, config=config))
         u = r.usage_metadata
         thoughts = (u.thoughts_token_count or 0) if u else 0
         reply = Reply(text=r.text or "", model=model,

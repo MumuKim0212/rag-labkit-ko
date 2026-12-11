@@ -20,7 +20,6 @@ system never format text for a model themselves. Every vector is returned with u
 import hashlib
 import math
 import threading
-import time
 from dataclasses import dataclass
 from typing import Callable
 
@@ -103,7 +102,7 @@ def make_gemini(model: str, dims: int) -> Embed:
         raise ValueError(f"{model} supports 128..3072 dimensions, got {dims}")
     from google.genai import types
 
-    from .providers import _gemini_client
+    from .providers import _gemini_client, with_retry
 
     client = None
     lock = threading.Lock()
@@ -113,10 +112,9 @@ def make_gemini(model: str, dims: int) -> Embed:
         with lock:  # one client, made once (see providers.make_gemini)
             if client is None:
                 client = _gemini_client()
-        start = time.perf_counter()
-        r = client.models.embed_content(model=model, contents=gemini_text(text, role, title),
-                                        config=types.EmbedContentConfig(output_dimensionality=dims))
-        seconds = time.perf_counter() - start
+        r, seconds = with_retry(lambda: client.models.embed_content(  # transient errors retried (providers)
+            model=model, contents=gemini_text(text, role, title),
+            config=types.EmbedContentConfig(output_dimensionality=dims)))
         if not r.embeddings or len(r.embeddings) != 1:
             raise ValueError(f"{model} returned {len(r.embeddings or [])} vectors for one text")
         values = list(r.embeddings[0].values or [])

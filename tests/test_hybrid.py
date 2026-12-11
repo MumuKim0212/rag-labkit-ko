@@ -127,3 +127,28 @@ def test_gemini_embedding_2_prefixes_and_refusals():
         get_embedder("gemini", "gemini-embedding-2", 4096)
     with pytest.raises(ValueError, match="dims"):
         get_embedder("fake", "fake-embedding", 0)
+
+
+def test_a_gemini_query_embedding_retries_a_503(monkeypatch):
+    from types import SimpleNamespace
+
+    from google.genai import errors
+
+    from labkit_ko import providers
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    waits = []
+    monkeypatch.setattr(providers, "_sleep", waits.append)
+    reply = SimpleNamespace(embeddings=[SimpleNamespace(values=[3.0, 4.0] + [0.0] * 126)],
+                            usage_metadata=SimpleNamespace(prompt_token_count=7))
+    calls = []
+
+    def embed_content(model, contents, config):
+        calls.append(contents)
+        if len(calls) == 1:
+            raise errors.ServerError(503, {"error": {"code": 503, "message": "test", "status": "UNAVAILABLE"}})
+        return reply
+
+    monkeypatch.setattr(providers, "_gemini_client", lambda: SimpleNamespace(models=SimpleNamespace(embed_content=embed_content)))
+    e = get_embedder("gemini", "gemini-embedding-2", 128)("질문", "query")
+    assert len(calls) == 2 and waits == [1] and e.input_tokens == 7 and e.vector[:2] == pytest.approx([0.6, 0.8])

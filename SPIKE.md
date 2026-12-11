@@ -9,7 +9,7 @@ model API. Nothing here calls a model. What was taken from AutoRAG and how it wa
 
 ## Environment
 
-- venv `C:\work\autorag-study\spike-venv` (Python 3.13.13): rag-labkit 0.1.9 (from the local repository), kiwipiepy
+- a venv of its own (Python 3.13.13): rag-labkit 0.1.9 (from the local repository), kiwipiepy
   0.25.1, pymupdf 2.2, rank-bm25 0.2.2, pytest. 23 packages; AutoRAG itself is not installed here (291 packages).
 - Tests: `python -m pytest -q`: 164 passed (2026-12-01, fourth round; 144 after the third, 107 after the second,
   23 after the first).
@@ -45,7 +45,7 @@ model API. Nothing here calls a model. What was taken from AutoRAG and how it wa
 
 What was taken and how it was changed is in `third_party/autorag/README.md`.
 
-- **Prompts:** `tools/dump_prompts.py` (in `C:\work\autorag-study`, run with AutoRAG's venv) now dumps en and ko of
+- **Prompts:** `third_party/autorag/tools/dump_prompts.py` (run with AutoRAG's venv) now dumps en and ko of
   the factoid, concept and two-hop question prompts, the basic and concise answer prompts, both filter prompts and
   the don't-know phrases into `src/labkit_ko/autorag_prompts.json` (18 texts, 6,315 characters); `--verify` against the
   live objects: `verbatim: True`. The Korean factoid and basic texts are identical to the first round's dump, which
@@ -116,7 +116,7 @@ packages recorded: rag-labkit, kiwipiepy, kiwipiepy-model, pymupdf, rank-bm25.
   `query`, answer `answer`, filters `verdict`). Refused but recorded (billed): another `model_version` than asked, no
   text, a reply without the field. A draft run that stops keeps calls.jsonl and a `failed` summary.
 - **Key:** GEMINI_API_KEY is read through labkit.env (the project's .env, else the environment). It was found in
-  the environment; this project has no .env of its own (C:\work\rag-labkit\.env holds one and is git-ignored).
+  the environment; this project has no .env of its own (the rag-labkit repository's own .env holds one and is git-ignored).
 - **Runs (out/drafts/, 2026-12-01):** `gemini_smoke` (1 draft, 4 calls, $0.00044), `gemini_001` (7 drafts, one per
   non-empty page, 28 calls, $0.0037), `gemini_002` after the JSON change (28 calls, $0.0029). Total spend with the
   three usage probes: under $0.01.

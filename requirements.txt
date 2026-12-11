@@ -2,8 +2,8 @@
 # packages listed here in every run (labkit.repro). Change them only together with the team, and note the
 # change in report/PROCESS.md.
 #
-# labkit is installed from the team's repository (it is not on PyPI); the tag is the labkit release. The
-# repository is private: pip needs git access to it. [env] adds python-dotenv, which reads this project's .env.
+# labkit is installed from its public GitHub repository (it is not on PyPI); the tag is the labkit release.
+# [env] adds python-dotenv, which reads this project's .env.
 rag-labkit[env] @ git+https://github.com/MumuKim0212/rag-labkit.git@v0.1.9
 
 # This project's own code (src/labkit_ko). kiwipiepy-model is listed by itself: a new model release can split words

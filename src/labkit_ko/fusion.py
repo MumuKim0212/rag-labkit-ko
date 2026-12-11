@@ -1,5 +1,5 @@
-"""Fusing two or more ranked lists: RRF, and CC (a weighted sum of normalized scores). Not wired into a system yet
-(the semantic list needs an embedding model).
+"""Fusing two or more ranked lists: RRF, and CC (a weighted sum of normalized scores). labkit_ko.system uses RRF for
+`retrieval.method: hybrid` (BM25 + dense); CC is not wired into a system.
 
 Adapted from AutoRAG (legacy) autorag/nodes/hybridretrieval/hybrid_rrf.py (`rrf_pure`, `rrf_calculate`) and
 hybrid_cc.py (`fuse_per_query`, `normalize_mm`, `normalize_tmm`, `normalize_z`, `normalize_dbsf`),

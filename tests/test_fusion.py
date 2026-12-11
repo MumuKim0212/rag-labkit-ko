@@ -1,7 +1,7 @@
 """RRF and CC fusion: the port against AutoRAG's own outputs, the zero-denominator fix, and the rules for ties.
 
 tests/data/autorag_fusion_reference.json holds what AutoRAG's functions returned for these inputs (recorded with
-C:/work/autorag-study/tools/fusion_reference.py in AutoRAG's venv; NaN written as "nan").
+third_party/autorag/tools/fusion_reference.py in AutoRAG's venv; NaN written as "nan").
 """
 
 import json

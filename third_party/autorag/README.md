@@ -3,7 +3,7 @@
 AutoRAG (legacy), https://github.com/Marker-Inc-Korea/AutoRAG, commit `4b71027` (2026-11-27).
 Copyright (c) 2025 NomaDamas / Marker Inc. Licensed under the Apache License 2.0 (`LICENSE` in this folder).
 
-Paths in "From" are under `legacy/autorag/`. The prompt dump is made by `C:\work\autorag-study\tools\dump_prompts.py`
+Paths in "From" are under `legacy/autorag/`. The prompt dump is made by `tools/dump_prompts.py`
 in AutoRAG's own venv (`--verify` re-checks it against the live objects: `verbatim: True` on 2026-11-28).
 
 | What | From | Where here | Modified |
@@ -16,7 +16,7 @@ in AutoRAG's own venv (`--verify` re-checks it against the live objects: `verbat
 | Filter calls | `data/qa/filter/dontknow.py`, `passage_dependency.py` | `src/labkit_ko/qafilter.py` | rewritten: nothing dropped (sorted into keep / dontknow / passage_dependent / unclear), a reply must be exactly true or false (the llama_index path counted `"true" in reply`), every call recorded |
 | `tokenize_ko_kiwi` | `nodes/lexicalretrieval/bm25.py` | `src/labkit_ko/tokenizers.py` | yes: one Kiwi instance, built once under a lock; input normalized to NFC |
 | `rrf_pure`, `rrf_calculate`, `fuse_per_query`, `normalize_mm`, `normalize_tmm`, `normalize_z`, `normalize_dbsf` | `nodes/hybridretrieval/hybrid_rrf.py`, `hybrid_cc.py` | `src/labkit_ko/fusion.py` | rewritten without pandas/numpy, same results where AutoRAG's are finite; zero denominators give a defined value instead of NaN; ties keep first-appearance order; duplicate ids, non-finite scores and out-of-range settings refused |
-| Outputs of AutoRAG's fusion functions (test fixture, not code) | as above, run in AutoRAG's venv by `C:\work\autorag-study\tools\fusion_reference.py` | `tests/data/autorag_fusion_reference.json` | no (recorded outputs) |
+| Outputs of AutoRAG's fusion functions (test fixture, not code) | as above, run in AutoRAG's venv by `tools/fusion_reference.py` | `tests/data/autorag_fusion_reference.json` | no (recorded outputs) |
 | Page-per-record parsing (idea only) | `data/parse/langchain_parse.py` | `src/labkit_ko/pdfparse.py` | rewritten |
 
 ## Parts only, fixed before use

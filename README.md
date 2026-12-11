@@ -1,5 +1,7 @@
 # rag-labkit-ko
 
+English | [한국어](docs/README.ko.md)
+
 RAG over Korean PDF documents, built as parts for [rag-labkit](https://github.com/MumuKim0212/rag-labkit) and
 run through labkit's eight-step experiment workflow: a baseline, measured noise, one change per experiment card, and
 a test split opened once at the end.
@@ -57,7 +59,7 @@ split opened once, golden questions never indexed, frozen inputs) are listed in 
 | `src/labkit_ko/` | The system, judge, index and tools above |
 | `configs/` | `baseline.yaml` (placeholder values, chosen per task), `pricing.yaml` |
 | `prompts/` | Answer and judge prompts, one file per version |
-| `docs/` | Workflow, branch rules, one file per step |
+| `docs/` | Workflow, branch rules, one file per step; the Korean README |
 | `report/`, `experiments/`, `golden/`, `results/` | Blank templates and READMEs; a task fills them locally |
 | `tests/` | Synthetic Korean PDFs and fake models; no network |
 
@@ -66,8 +68,8 @@ split opened once, golden questions never indexed, frozen inputs) are listed in 
 The template was tried end to end on 23 Korean financial-policy PDFs. The documents, golden set, results and
 records are not published; the numbers below are what that run measured.
 
-- Golden set: 197 items, written by an agent from model drafts and reviewed by a person; 118 dev, 79 test (68 answerable, 11 that the
-  documents do not answer). Answer model `gemini-3.5-flash-lite`, judge `gemini-3.6-flash`.
+- Golden set: 197 items, written by an agent from model drafts and reviewed by a person; 118 dev, 79 test (68
+  answerable, 11 that the documents do not answer). Answer model `gemini-3.5-flash-lite`, judge `gemini-3.6-flash`.
 - Ten experiment cards on dev. Adopted: non-content pages left out of the index, kiwi content-word tokens, three
   answer-prompt revisions (abstain on blank template values and near misses; answer when a stated rule covers the
   case asked), and hybrid BM25 + `gemini-embedding-2` retrieval by RRF. Not adopted: a larger k, a weighted RRF.
@@ -88,4 +90,5 @@ when the setting is chosen on dev. The whole trial made 7,579 model calls for ab
 
 ## License
 
-Code taken from AutoRAG is under the Apache License 2.0 (`third_party/autorag/LICENSE`).
+[MIT License](LICENSE). Code and prompts taken from AutoRAG stay under the Apache License 2.0
+([third_party/autorag/LICENSE](third_party/autorag/LICENSE)).

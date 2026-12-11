@@ -7,14 +7,11 @@ A reference RAG system for Korean PDF documents, built to the contract of
 eight-step experiment workflow: a baseline, measured noise, one change per experiment card, and a test split opened
 once at the end.
 
-labkit keeps experiments honest but does not build a system; this repository is the system it measures. Every call
-is costed in labkit's format, retrieval keeps its candidate pool for the proxy metrics, chunk IDs are the same on every
-run, and a stale index is refused. It is one pipeline (extraction, chunks, BM25 or hybrid retrieval, a one-call answer,
-a judge) whose parts are switched by config, not a framework for assembling arbitrary pipelines, and it needs labkit
-to run.
-
-As a template it holds code, configs, prompts and workflow docs. A task's documents and everything made from them
-(extracted text, golden sets, results, experiment cards, filled-in records) stay local and git-ignored.
+labkit keeps experiments honest but does not build a system. This repository builds the system labkit measures.
+Every call is costed in labkit's format, and retrieval keeps its candidate pool so the proxy metrics can be computed.
+Chunk IDs are the same on every run, and a stale index is refused. It is one pipeline (extraction, chunks, BM25 or
+hybrid retrieval, a one-call answer, a judge) whose parts are switched by config to run experiments. It is not a
+framework for assembling arbitrary pipelines, and it needs labkit to run.
 
 ## What is in it
 
@@ -29,7 +26,7 @@ As a template it holds code, configs, prompts and workflow docs. A task's docume
 | Comparison | `labkit_ko.pairs` | Repeated runs of two configs paired every way; score changes split into judge-only and answer-changed |
 | Models | `labkit_ko.providers` | Gemini adapters with retries on transient errors; a fake provider for tests |
 
-AutoRAG (legacy) code and prompts that were reused, and how they were changed: `third_party/autorag/README.md`.
+The code and prompts taken from AutoRAG (legacy), and the changes made to them, are in `third_party/autorag/README.md`.
 
 ## Setup
 

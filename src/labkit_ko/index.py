@@ -25,8 +25,11 @@ vector per chunk in vectors.npy (float32, row i = chunk i, loaded with allow_pic
 whose title is its file name without the extension (labkit_ko.embeddings). Each embedding call is recorded in
 build.json's `calls` (kind `embedding`), so the build's cost reaches `cost.index_build_usd`. `embedding` must be one
 of labkit.yaml's `index_keys`, so another model or size gets its own folder; a config without the section keeps its
-old key and folder. A failed call is retried a few times (the API answers 503 at times); a call that still fails
-stops the build before anything is written.
+old key and folder. A transient error (429, 5xx, connection, timeout; labkit_ko.providers.is_transient) is retried
+by the adapter for about 15 s, and around that by the build up to EMBED_ATTEMPTS times, so a rate limit that lasts
+about a minute does not stop a build of a thousand calls. Any other error (a bad request, a refused key, a reply that
+fails its checks after it was billed) is not retried; a call that still fails stops the build before anything is
+written.
 """
 
 import argparse
@@ -49,11 +52,13 @@ from labkit.project import load_project
 from . import pagefilter
 from .chunking import CHUNKER_VERSION, chunk_stats
 from .embeddings import get_embedder
+from .providers import is_transient
 from .tokenizers import get_tokenizer
 
 SCOPE = "default"
 EMBED_THREADS = 8
-EMBED_ATTEMPTS = 5
+EMBED_ATTEMPTS = 5  # rounds of the adapter's own retry, for a rate limit that outlasts it
+_sleep = time.sleep  # replaced in tests
 DOCUMENT_TITLE = "file name without extension"
 TOKENIZER_PACKAGES = {"ko_kiwi": ("kiwipiepy", "kiwipiepy-model"), "ko_kiwi_content": ("kiwipiepy", "kiwipiepy-model"),
                       "space": ()}
@@ -132,10 +137,10 @@ def embed_chunks(cfg: dict, chunks: list[dict]) -> tuple[np.ndarray, list[dict]]
         for attempt in range(EMBED_ATTEMPTS):
             try:
                 return embed(chunk["content"], "document", document_title(chunk))
-            except Exception:
-                if attempt == EMBED_ATTEMPTS - 1:
+            except Exception as e:
+                if attempt == EMBED_ATTEMPTS - 1 or not is_transient(e):
                     raise
-                time.sleep(2 ** attempt)
+                _sleep(2 ** attempt)
 
     with ThreadPoolExecutor(EMBED_THREADS) as pool:
         replies = list(pool.map(one, chunks))

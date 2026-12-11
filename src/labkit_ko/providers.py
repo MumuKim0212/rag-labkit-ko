@@ -124,7 +124,7 @@ TRANSIENT_HTTP = {429, 500, 502, 503, 504}
 _sleep = time.sleep  # replaced in tests
 
 
-def _transient(e: Exception) -> bool:
+def is_transient(e: Exception) -> bool:
     """An error worth retrying: an API error with a transient HTTP code, or a connection or timeout error."""
     from google.genai import errors
 
@@ -144,7 +144,7 @@ def with_retry(call: Callable):
             result = call()
             return result, time.perf_counter() - start
         except Exception as e:
-            if attempt == GEMINI_ATTEMPTS - 1 or not _transient(e):
+            if attempt == GEMINI_ATTEMPTS - 1 or not is_transient(e):
                 raise
             _sleep(2 ** attempt)
     raise AssertionError("unreachable")

@@ -152,3 +152,63 @@ def test_a_gemini_query_embedding_retries_a_503(monkeypatch):
     monkeypatch.setattr(providers, "_gemini_client", lambda: SimpleNamespace(models=SimpleNamespace(embed_content=embed_content)))
     e = get_embedder("gemini", "gemini-embedding-2", 128)("질문", "query")
     assert len(calls) == 2 and waits == [1] and e.input_tokens == 7 and e.vector[:2] == pytest.approx([0.6, 0.8])
+
+
+@pytest.fixture
+def gemini_build(monkeypatch):
+    """index.embed_chunks over the real Gemini embedder, its client replaced; waits recorded, not slept."""
+    from types import SimpleNamespace
+
+    from labkit_ko import providers
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    waits = {"adapter": [], "build": []}
+    monkeypatch.setattr(providers, "_sleep", waits["adapter"].append)
+    monkeypatch.setattr(index, "_sleep", waits["build"].append)
+    good = SimpleNamespace(embeddings=[SimpleNamespace(values=[3.0, 4.0] + [0.0] * 126)],
+                           usage_metadata=SimpleNamespace(prompt_token_count=7))
+
+    def make(failures, reply=good):
+        calls = []
+
+        def embed_content(model, contents, config):
+            calls.append(contents)
+            if failures:
+                raise failures.pop(0)
+            return reply
+        monkeypatch.setattr(providers, "_gemini_client",
+                            lambda: SimpleNamespace(models=SimpleNamespace(embed_content=embed_content)))
+        cfg = {"embedding": {"provider": "gemini", "model": "gemini-embedding-2", "dims": 128}}
+        chunk = {"content": "본문", "source": "a.pdf", "page": 1}
+        return (lambda: index.embed_chunks(cfg, [chunk])), calls, waits
+    return make
+
+
+def gemini_error(kind, code, status):
+    from google.genai import errors
+
+    return getattr(errors, kind)(code, {"error": {"code": code, "message": "test", "status": status}})
+
+
+def test_a_rate_limit_that_outlasts_the_adapter_retry_does_not_stop_the_build(gemini_build):
+    build, calls, waits = gemini_build([gemini_error("ClientError", 429, "RESOURCE_EXHAUSTED") for _ in range(7)])
+    vectors, recorded = build()
+    assert len(calls) == 8 and vectors.shape == (1, 128) and len(recorded) == 1
+    assert waits == {"adapter": [1, 2, 4, 8, 1, 2], "build": [1]}
+
+
+@pytest.mark.parametrize("why", ["bad request", "reply fails its check"])
+def test_an_error_that_is_not_transient_stops_the_build_after_one_call(gemini_build, why):
+    from types import SimpleNamespace
+
+    if why == "bad request":
+        build, calls, waits = gemini_build([gemini_error("ClientError", 400, "INVALID_ARGUMENT")])
+        expected = Exception
+    else:  # billed, yet unusable: asking again would pay again for the same reply
+        short = SimpleNamespace(embeddings=[SimpleNamespace(values=[1.0] * 64)],
+                                usage_metadata=SimpleNamespace(prompt_token_count=7))
+        build, calls, waits = gemini_build([], reply=short)
+        expected = ValueError
+    with pytest.raises(expected):
+        build()
+    assert len(calls) == 1 and waits == {"adapter": [], "build": []}

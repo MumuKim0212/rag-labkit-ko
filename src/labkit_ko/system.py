@@ -37,6 +37,8 @@ Answer step (`run`), one model call:
   is mapped in code to its chunk's {chunk_id, source, page}. A number outside 1..k is dropped and listed in
   `steps["invalid_sources"]`; the model never writes a file name or page itself;
 - `answer` is the model's text followed by the source list (`출처: [1] 파일 p.3`), what a user would see;
+  `steps["answer_text"]` keeps the model's text alone, so a comparison can tell a changed answer from a
+  changed source list (labkit_ko.pairs);
 - no context (no chunk shares a token with the question): `abstained` without a model call;
 - a reply that is not that object: status `error` with the call kept in `steps`, so labkit reports it as a failed
   question (rerun retries it) and its cost shows as wasted.
@@ -68,6 +70,7 @@ ANSWER_SCHEMA = {"type": "object",
                                 "sources": {"type": "array", "items": {"type": "integer"}}},
                  "required": ["answerable", "answer", "sources"]}
 NO_CONTEXT = "제공된 문서에서 관련 내용을 찾지 못했습니다."
+SOURCES_PREFIX = "\n\n출처: "  # what run() puts between the model's text and the source list
 METHODS = ("bm25", "hybrid")
 DEFAULT_RRF_K = 60
 
@@ -234,13 +237,14 @@ class KiwiBM25:
             answerable, answer, sources = parse_answer(text)
         except (UnusableReply, ValueError) as e:
             return {**base, "status": "error", "error": f"{type(e).__name__}: {e}"}
+        steps["answer_text"] = answer
         if not answerable:
             return {**base, "status": "abstained", "answer": answer, "citations": []}
         citations, used, invalid = cite(context, sources)
         if invalid:
             steps["invalid_sources"] = invalid
         listing = "; ".join(f"[{n}] {context[n - 1]['source']} p.{context[n - 1]['page']}" for n in used)
-        return {**base, "status": "answered", "answer": answer + (f"\n\n출처: {listing}" if listing else ""),
+        return {**base, "status": "answered", "answer": answer + (f"{SOURCES_PREFIX}{listing}" if listing else ""),
                 "citations": citations}
 
 

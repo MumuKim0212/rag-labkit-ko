@@ -51,6 +51,7 @@ def test_an_answer_passes_labkit_contract_with_its_sources_mapped_to_pages(setup
     assert result["citations"] == [{k: ctx[i][k] for k in ("chunk_id", "source", "page")} for i in (0, 2)]
     assert result["answer"] == (f"8자 이상입니다.\n\n출처: [1] {ctx[0]['source']} p.{ctx[0]['page']}; "
                                 f"[3] {ctx[2]['source']} p.{ctx[2]['page']}")
+    assert result["steps"]["answer_text"] == "8자 이상입니다."
     (call,) = result["steps"]["calls"]
     assert call["node"] == "answer" and call["model"] == "answer-model"
     assert result["steps"]["pool"] and result["steps"]["index_key"]
@@ -73,7 +74,7 @@ def test_not_answerable_is_an_abstention_without_citations(setup):
     state["reply"] = '{"answerable": false, "answer": "제공된 문서에서 답을 찾을 수 없습니다.", "sources": [2]}'
     result = KiwiBM25(cfg).run(QUESTION, "default")
     assert result["status"] == "abstained" and result["citations"] == []
-    assert result["answer"] == "제공된 문서에서 답을 찾을 수 없습니다."
+    assert result["answer"] == result["steps"]["answer_text"] == "제공된 문서에서 답을 찾을 수 없습니다."
 
 
 def test_a_source_number_outside_the_passages_is_dropped_and_recorded(setup):

@@ -7,6 +7,9 @@ A reference RAG system for Korean PDF documents, built to the contract of
 eight-step experiment workflow: a baseline, measured noise, one change per experiment card, and a test split opened
 once at the end.
 
+**Case study:** on 23 Korean financial PDFs the share of fully correct test answers rose from 0.620 to 0.797. How,
+what failed and what the numbers do not show: [docs/case-study.md](docs/case-study.md) (Korean).
+
 labkit keeps experiments honest but does not build a system. This repository builds the system labkit measures.
 Every call is costed in labkit's format, and retrieval keeps its candidate pool so the proxy metrics can be computed.
 Chunk IDs are the same on every run, and a stale index is refused. It is one pipeline (extraction, chunks, BM25 or
@@ -70,13 +73,16 @@ split opened once, golden questions never indexed, frozen inputs) are listed in 
 ## Trial run (December 2026)
 
 The template was tried end to end on 23 Korean financial-policy PDFs. The documents, golden set, results and
-records are not published; the numbers below are what that run measured.
+records are not published; the numbers below are what that run measured, and
+[the case study](docs/case-study.md) summarizes the process.
 
 - Golden set: 197 items, written by an agent from model drafts and reviewed by a person; 118 dev, 79 test (68
   answerable, 11 that the documents do not answer). Answer model `gemini-3.5-flash-lite`, judge `gemini-3.6-flash`.
 - Ten experiment cards on dev. Adopted: non-content pages left out of the index, kiwi content-word tokens, three
   answer-prompt revisions (abstain on blank template values and near misses; answer when a stated rule covers the
   case asked), and hybrid BM25 + `gemini-embedding-2` retrieval by RRF. Not adopted: a larger k, a weighted RRF.
+  Some adopted changes, hybrid retrieval among them, fell short of their pre-set criteria and were adopted with the
+  reason recorded.
 - Test split, run once per system after the final setting was fixed:
 
 | | Baseline (BM25, first prompt) | Final setting |

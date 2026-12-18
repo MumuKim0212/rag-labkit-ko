@@ -64,7 +64,7 @@ python -m labkit_ko.pairs --a dev_000_baseline dev_000_baseline_r2 --b dev_001_c
 | `src/labkit_ko/` | 위의 시스템, 판정자, 인덱스, 도구 |
 | `configs/` | `baseline.yaml`(자리표시 값이라 과제마다 정한다), `pricing.yaml` |
 | `prompts/` | 답변과 판정 프롬프트. 버전마다 파일 하나 |
-| `docs/` | 작업 절차, 브랜치 규칙, 단계별 파일, 한국어 README |
+| `docs/` | 작업 절차, 브랜치 규칙, 단계별 파일, 한국어 README, 시험 실행 사례 글 |
 | `report/`, `experiments/`, `golden/`, `results/` | 빈 템플릿과 README. 과제가 로컬에서 채운다 |
 | `tests/` | 합성 한국어 PDF와 가짜 모델. 네트워크를 쓰지 않는다 |
 

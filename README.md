@@ -66,7 +66,7 @@ split opened once, golden questions never indexed, frozen inputs) are listed in 
 | `src/labkit_ko/` | The system, judge, index and tools above |
 | `configs/` | `baseline.yaml` (placeholder values, chosen per task), `pricing.yaml` |
 | `prompts/` | Answer and judge prompts, one file per version |
-| `docs/` | Workflow, branch rules, one file per step; the Korean README |
+| `docs/` | Workflow, branch rules, one file per step; the Korean README; the case study of the trial run |
 | `report/`, `experiments/`, `golden/`, `results/` | Blank templates and READMEs; a task fills them locally |
 | `tests/` | Synthetic Korean PDFs and fake models; no network |
 
